@@ -5,8 +5,7 @@
 > 想体验基础版效果可去 ---> www.yoonheart.me
 
 > [下载 Windows 桌面版 / Download](https://github.com/yoonheart/wjx-desktop/releases/latest) · [问题反馈 / Issues](https://github.com/yoonheart/wjx-desktop/issues)<br>
-> 国内推荐走百度网盘（更快）：https://pan.baidu.com/s/13Fk-HinYvh1fD_7NsYQPXA?pwd=uaja （提取码：uaja）<br>
-> 网盘里是最新版的 zip，下载后解压即可；程序里的「检查更新」会告诉你有没有新版本。
+> 百度网盘链接：https://pan.baidu.com/s/13Fk-HinYvh1fD_7NsYQPXA?pwd=uaja （提取码：uaja）
 
 > **作者 Author: YoonHeart**
 
