@@ -231,6 +231,8 @@
         const mode = ($('goalMode') || {}).value || 'full';
         setHidden('goalBodyGroup', !on);
         setHidden('goalModeGroup', !on);
+        // 「至少显著」只对要构造结论的模式有意义；只要信效度时不展示
+        setHidden('goalSigGroup', !on || mode === 'basic');
         setHidden('goalTargetGroup', !(on && mode !== 'basic'));
         setHidden('goalRelationGroup', !(on && mode === 'full'));
         setHidden('goalFactorGroup', !(on && mode !== 'basic'));
@@ -337,27 +339,57 @@
             .filter(function (n) { return n > 0; });
     }
 
-    /** "501*4:0.30" → {focal:501, moderator:4, effect:0.3} */
+    /**
+     * 解析多条调节路径："501*4:0.30;502*4:0.25" → [{focal:501,moderator:4,effect:0.3}, …]
+     * 路径之间用分号（或换行/顿号）分隔；只收合法的条目。
+     */
     function parseModeration(text) {
-        const part = String(text || '').trim();
-        if (!part) {
-            return {};
-        }
-        const cut = part.lastIndexOf(':');
-        if (cut <= 0) {
-            return {};
-        }
-        const pair = part.slice(0, cut).split('*');
-        const effect = parseFloat(part.slice(cut + 1));
-        if (pair.length !== 2) {
-            return {};
-        }
-        const focal = parseInt(pair[0], 10);
-        const moderator = parseInt(pair[1], 10);
-        if (!focal || !moderator || !isFinite(effect)) {
-            return {};
-        }
-        return { focal: focal, moderator: moderator, effect: effect };
+        const out = [];
+        String(text || '').split(/[;；\n、]+/).forEach(function (part) {
+            const chunk = part.trim();
+            if (!chunk) {
+                return;
+            }
+            const cut = chunk.lastIndexOf(':');
+            if (cut <= 0) {
+                return;
+            }
+            const pair = chunk.slice(0, cut).split('*');
+            const effect = parseFloat(chunk.slice(cut + 1));
+            if (pair.length !== 2 || !isFinite(effect)) {
+                return;
+            }
+            const focal = parseInt(pair[0], 10);
+            const moderator = parseInt(pair[1], 10);
+            if (focal && moderator) {
+                out.push({ focal: focal, moderator: moderator, effect: effect });
+            }
+        });
+        return out;
+    }
+
+    /**
+     * 解析中介路径："501*401;502*401" → [{x:501, m:401}, …]
+     * 只需要自变量与中介变量两个项目编号；结局复用面板上选的结局题。
+     */
+    function parseMediation(text) {
+        const out = [];
+        String(text || '').split(/[;；\n、,，]+/).forEach(function (part) {
+            const chunk = part.trim();
+            if (!chunk) {
+                return;
+            }
+            const pair = chunk.split('*');
+            if (pair.length !== 2) {
+                return;
+            }
+            const x = parseInt(pair[0], 10);
+            const m = parseInt(pair[1], 10);
+            if (x && m) {
+                out.push({ x: x, m: m });
+            }
+        });
+        return out;
     }
 
     /** 自动分维：每道矩阵题一维、每道量表题一维（结局项已排除）。 */
@@ -844,18 +876,13 @@
 
         const hint = $('goalHint');
         if (hint) {
-            if (!enabled) {
-                hint.textContent = '未开启：按普通随机方式填写。';
+            // 只在缺配置时给一句必要提示，配好了就不啰嗦
+            if (!enabled || !predictors.length) {
+                hint.textContent = '';
             } else if (!items.length) {
-                hint.textContent = '已开启：请选择结局题（不选则只保证信度，不构造结论）。';
-            } else if (!predictors.length) {
-                hint.textContent = '已开启：请勾选至少一个影响因素。';
+                hint.textContent = '请先选择结局题';
             } else {
-                const kind = picked && picked.continuous ? '连续（保序构造）' : '二分类（按占比切分）';
-                hint.textContent = '已开启：'
-                    + dimensions.length + ' 个维度各按 α=' + alpha.toFixed(2) + ' 生成，结局按'
-                    + kind + '，' + predictors.length + ' 个影响因素按设定方向构造，至少 '
-                    + sig + ' 项显著。' + (autoDimEnabled() ? '' : '（自动分维已关闭：所有题当一维）');
+                hint.textContent = '';
             }
         }
     }
@@ -927,6 +954,7 @@
             target_effect: parseFloat(($('goalEffect') || {}).value) || 0.45,
             ordinal_items: parseRefList(($('goalOrdinal') || {}).value || ''),
             moderation: parseModeration(($('goalModeration') || {}).value || ''),
+            mediation: parseMediation(($('goalMediation') || {}).value || ''),
             kmo_target: parseFloat(($('goalKmo') || {}).value) || 0.70,
             // 新字段：结局项目（可含矩阵行、可多项目合成）
             outcome_items: sentItems,

@@ -240,8 +240,9 @@ const ProbabilityValidator = {
     },
     
     // 验证多选题
-    // 规则与单选题一致（见「系统使用须知」：多选题同单选题）：
-    // 每个选项都要填，且概率之和必须为 100%
+    // 双轨语义（见「系统使用须知」）：总和 = 100 走经典多选逻辑；
+    // 总和 > 100 时填的数就是出现率（%）；总和 < 100 按占比归一化。
+    // 每个选项都要填，总和大于 0 即可
     validateMultipleChoice: function(questionId) {
         const errors = [];
         const questionContainer = document.querySelector(`[data-question-id="${questionId}"]`);
@@ -282,10 +283,10 @@ const ProbabilityValidator = {
                 }
             });
         } else {
-            // 检查概率总和是否为100%
+            // 多选题总和 > 0 即可：=100 走经典逻辑，>100 按字面出现率抽样
             const sum = probabilities.reduce((acc, curr) => acc + curr, 0);
-            if (sum !== 100 && !(sum === 0 && this.synthTakesOver())) {
-                errors.push(`第${questionId}题（多选题）所有选项的概率之和必须为100%，当前总和为${sum}%`);
+            if (sum <= 0) {
+                errors.push(`第${questionId}题（多选题）所有选项的概率之和必须大于 0，当前总和为${sum}%`);
                 validInputs.forEach(input => {
                     input.classList.add('is-invalid');
                 });
@@ -297,7 +298,7 @@ const ProbabilityValidator = {
                 this.clearQuestionError(questionContainer);
             }
         }
-        
+
         // 检查是否有带文本输入的选项并验证文本答案配置
         this.checkOptionTextAnswers(questionId, '多选题', errors);
         

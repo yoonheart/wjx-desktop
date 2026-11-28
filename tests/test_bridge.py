@@ -58,7 +58,8 @@ def test_new_goal_is_used_instead_of_legacy_fields() -> None:
     assert strategy.goal.dimension_correlations == {"0-1": -0.45}
     assert strategy.goal.target_effect == 0.50
     assert strategy.goal.ordinal_items == (10,)
-    assert strategy.goal.moderation["effect"] == 0.30
+    # 旧格式（单条字典）读取时自动包装成列表
+    assert strategy.goal.moderation[0]["effect"] == 0.30
     assert strategy.goal.reverse == (503,)
     assert strategy.goal.outcome.items == (901,)
 

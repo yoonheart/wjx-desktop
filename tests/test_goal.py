@@ -384,7 +384,10 @@ def test_generation_is_reproducible() -> None:
 
 
 def test_moderation_interaction_becomes_significant() -> None:
-    """调节：把一条单选题声明为有序变量后，交互项要能显著。"""
+    """调节：把一条单选题声明为有序变量后，交互项要能显著。
+
+    故意用旧的单条字典格式构造，验证兼容层仍然生效。
+    """
     goal = _path_goal(
         ordinal_items=(4,),
         moderation={"focal": 501, "moderator": 4, "effect": 0.30},
@@ -393,11 +396,67 @@ def test_moderation_interaction_becomes_significant() -> None:
         _five_construct_survey(), Strategy(total=250, seed=20261105, goal=goal)
     ).solve(250)
 
-    assert report.interaction is not None
-    focal, moderator, beta, p_value = report.interaction
+    assert report.interaction
+    focal, moderator, beta, p_value = report.interaction[0]
     assert (focal, moderator) == (501, 4)
     assert p_value < 0.05, (beta, p_value)
     assert report.achieved, report.notes
+
+
+def test_multiple_moderation_paths_are_all_significant() -> None:
+    """多条调节路径：报告逐条给出，每条交互项都要显著。"""
+    goal = _path_goal(
+        ordinal_items=(4,),
+        moderation=(
+            {"focal": 501, "moderator": 4, "effect": 0.30},
+            {"focal": 601, "moderator": 4, "effect": 0.30},
+        ),
+    )
+    _, report = GoalSolver(
+        _five_construct_survey(), Strategy(total=250, seed=20261105, goal=goal)
+    ).solve(250)
+
+    assert len(report.interaction) == 2, report.interaction
+    pairs = {(it[0], it[1]) for it in report.interaction}
+    assert (501, 4) in pairs
+    assert (601, 4) in pairs
+    assert all(it[3] < 0.05 for it in report.interaction), report.interaction
+    assert report.achieved, report.notes
+
+
+def test_mediation_paths_look_significant() -> None:
+    """中介（简单档）：X→M 与 M→结局 的相关被拉高，中介对结局显著。"""
+    goal = _path_goal(
+        mediation=({"x": 501, "m": 601},),
+        predictors=(501, 701, 801),
+        directions={501: "+", 701: "-", 801: "-"},
+        significant_required=3,
+    )
+    _, report = GoalSolver(
+        _five_construct_survey(), Strategy(total=200, seed=20261106, goal=goal)
+    ).solve(200)
+
+    by_number = {item.number: item for item in report.predictors}
+    assert 601 in by_number, report.predictors
+    assert by_number[601].ok, (by_number[601], report.notes)
+    assert report.achieved, report.notes
+
+
+def test_moderation_and_mediation_roundtrip() -> None:
+    """新旧配置往返：单条字典、多条列表、中介路径都能无损读写。"""
+    single = ResearchGoal(enabled=True, moderation={"focal": 501, "moderator": 4, "effect": 0.3})
+    restored = ResearchGoal.from_dict(single.to_dict())
+    assert restored.moderation == ({"focal": 501.0, "moderator": 4.0, "effect": 0.3},)
+
+    many = ResearchGoal(
+        enabled=True,
+        moderation=({"focal": 501, "moderator": 4}, {"focal": 601, "moderator": 4}),
+        mediation=({"x": 501, "m": 601},),
+    )
+    restored_many = ResearchGoal.from_dict(many.to_dict())
+    assert len(restored_many.moderation) == 2
+    assert restored_many.moderation[1]["focal"] == 601.0
+    assert restored_many.mediation == ({"x": 501.0, "m": 601.0},)
 
 
 def test_reverse_item_is_flipped_in_statistics() -> None:

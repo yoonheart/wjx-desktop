@@ -189,36 +189,34 @@
             <p>目前支持单选题、多选题、填空题、量表题、矩阵题、下拉框题，理论上支持排序题。</p>
 
             <h6>单选题</h6>
-            <p>每道题需要设置 n 份问卷里每个选项出现的概率，各选项概率之和应为 100。
-                如果该选项需要填入文本，则点击「编辑文本答案」。</p>
+            <p>每个选项设置出现概率，之和为 100。需要填文本的选项点「编辑文本答案」。</p>
             <img src="static/pictures/单选.png" alt="单选题示例">
             <img src="static/pictures/编辑文本答案.png" alt="编辑文本答案示例">
-            <p>然后手动输入这道题的回答，每个答案占一行；需要新增答案则点击「添加答案」，
-                所有答案概率之和应为 100。</p>
 
             <h6>多选题</h6>
             <img src="static/pictures/多选.png" alt="多选题示例">
-            <p>多选题同单选题。</p>
+            <p>概率总和 = 100：按占比生成，平均每份选多个；
+                总和 ≠ 100：填的数就是该选项出现的概率（%），填 22 ≈ 22% 的问卷含该选项。
+                「最少/最多选」限制仍会生效。</p>
 
             <h6>填空题</h6>
             <img src="static/pictures/填空.png" alt="填空题示例">
-            <p>填空题类似于单选题，点击「编辑文本答案」即可。</p>
+            <p>点击「编辑文本答案」配置回答。</p>
 
             <h6>量表题</h6>
             <img src="static/pictures/量表.png" alt="量表题示例">
-            <p>量表题同样是所有选项概率之和为 100。注意不要漏填，后面可能还有未展示的选项。</p>
+            <p>所有选项概率之和为 100，注意不要漏填。</p>
 
             <h6>矩阵题</h6>
             <img src="static/pictures/矩阵.png" alt="矩阵题示例">
-            <p>矩阵题每一行算一道题，一行的概率之和为 100。</p>
+            <p>每一行算一道题，一行的概率之和为 100。</p>
 
             <h6>下拉框题</h6>
-            <p>下拉框题同单选题：为每个真实选项设置出现概率，概率之和为 100。
-                列表中第一项「请选择」为占位项，无需配置概率。</p>
+            <p>同单选题；列表第一项「请选择」为占位项，无需配置概率。</p>
 
             <h6>份数与耗时</h6>
             <p>问卷总份数在 <strong>1~9999 份</strong>之间。可以用<strong>一键随机概率</strong>按钮快速设置概率。
-                一千份问卷大约耗时两个半小时。</p>
+                耗时主要由倍速与网络环境决定。</p>
         </div>
     </div>
 </div>
@@ -300,7 +298,7 @@
                 <label class="form-check-label" for="ipReuseSwitch">IP 复用</label>
             </div>
             <i class="fa fa-question-circle help-icon" aria-hidden="true"
-               data-tip="一个IP可填多份问卷，可以更省代理同时速度更快，但是最后刷的问卷数量可能会差目标问卷一部分，另外更容易被风控，导致刷到一半被停止"></i>
+               data-tip="一个IP可填多份问卷，可以更省代理同时速度更快"></i>
             <span id="ipReuseGroup" class="grow field-inline is-hidden">
                 <input type="number" id="ipMaxUse" class="form-control time-input"
                        min="1" max="10" value="2" aria-label="每个IP填写份数">
@@ -365,16 +363,12 @@
                 <label class="mono-label" for="goalMode" style="margin:0">分析类型</label>
                 <select id="goalMode" style="width:170px;height:30px;font-size:13px;padding:2px 6px;border:1px solid #ddd;border-radius:6px">
                     <option value="basic" selected>只要信效度</option>
-                    <option value="full">中介 / 调节（全部）</option>
                     <option value="regression">只跑回归（直接效应）</option>
+                    <option value="full">中介 / 调节（全部）</option>
                 </select>
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="按要做的分析筛掉用不到的配置：只要信效度就只留 α/KMO；跑回归再加因变量与自变量；做中介或调节才需要「相关 / 调节」。导入的答题表不会被删，只是暂时隐藏。"></i>
             </span>
-            <span class="mono-label" style="color:#999">
-                ① 目标 → ② 因变量 → ③ 自变量 → ④ 关系（相关 / 调节）
-            </span>
-            <span id="goalBuild" class="mono-label" style="color:#c8c8c8;margin-left:auto"></span>
             <div id="goalStatus" style="width:100%;font-size:12px;color:#0f6e56;line-height:1.6"></div>
         </div>
 
@@ -390,7 +384,7 @@
                 <input id="goalKmo" type="number" step="0.01" value="0.70"
                        style="width:66px;height:30px;padding:2px 6px;text-align:center;font-size:13px;border:1px solid #ddd;border-radius:6px">
             </span>
-            <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
+            <span id="goalSigGroup" class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalSig" style="margin:0">至少显著</label>
                 <input id="goalSig" type="number" min="0" max="9" step="1" value="2"
                        style="width:50px;height:30px;padding:2px 6px;text-align:center;font-size:13px;border:1px solid #ddd;border-radius:6px">
@@ -404,7 +398,7 @@
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="勾上：每道矩阵题算一个维度、每道量表题算一个维度（推荐）。不勾：使用下面的手工分维，所有题当成一个维度。"></i>
                 <label class="mono-label" for="goalDims" style="margin:0">手工分维</label>
-                <input id="goalDims" type="text" placeholder="留空=自动"
+                <input id="goalDims" type="text" placeholder="如：1-5;6-10"
                        style="width:230px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="想把一道矩阵题拆成两个维度时用。竖线分隔维度、逗号分隔项目、可用 a-b 表示范围。留空=自动分维；勾选「自动分维」时本项隐藏。"></i>
@@ -439,21 +433,28 @@
              style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:0 0 8px">
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalCorrelations" style="margin:0">相关</label>
-                <input id="goalCorrelations" type="text" placeholder="编号-编号:数值"
+                <input id="goalCorrelations" type="text" placeholder="如：0-4:+0.45"
                        style="width:250px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="构念之间的关系，可正可负。格式 编号-编号:数值;… 例如 0-4:+0.45;1-4:-0.45 表示 0 号与 4 号正相关、1 号与 4 号负相关。不写默认 +0.30。这是唯一能表达「负向影响」的地方。"></i>
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalModeration" style="margin:0">调节</label>
-                <input id="goalModeration" type="text" placeholder="项目*项目:数值"
+                <input id="goalModeration" type="text" placeholder="如：501*4:0.30"
                        style="width:130px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
-                   data-tip="一条调节路径：自变量*调节变量:效应量。例如 501*4:0.30 表示第5题第1行 受 第4题 调节。调节变量必须是量表题或「有序题」里声明过的单选题。"></i>
+                   data-tip="调节路径：自变量*调节变量:效应量，多条用 ; 分隔。例如 501*4:0.30;502*4:0.25。调节变量必须是量表题或「有序题」里声明过的单选题。"></i>
+            </span>
+            <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
+                <label class="mono-label" for="goalMediation" style="margin:0">中介</label>
+                <input id="goalMediation" type="text" placeholder="如：501*401"
+                       style="width:110px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
+                <i class="fa fa-question-circle help-icon" aria-hidden="true"
+                   data-tip="中介路径：自变量*中介变量，多条用 ; 分隔，如 501*401;502*401。"></i>
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalOrdinal" style="margin:0">有序题</label>
-                <input id="goalOrdinal" type="text" placeholder="填单选题号"
+                <input id="goalOrdinal" type="text" placeholder="如：4,9"
                        style="width:90px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="把普通单选题当成有序测量（如“使用时长 1~4 档”），填题号、逗号分隔。只填单选题——矩阵题、量表题自带行号，填整题号会覆盖它们的数据。"></i>
@@ -461,7 +462,7 @@
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalReverse" style="margin:0">反向题</label>
-                <input id="goalReverse" type="text" placeholder="填项目编号"
+                <input id="goalReverse" type="text" placeholder="如：503"
                        style="width:110px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="选项方向与其它题相反的题（别人是“满意→不满意”，它是“不满意→满意”）。填项目编号、逗号分隔。生成时它会反向取分，统计时也按反向计分后的分数算 α/KMO，等价于你在 SPSS 里做 6-x。"></i>
@@ -471,10 +472,7 @@
 
         <div id="goalFactorGroup" class="is-hidden" style="display:block;padding:0 0 10px">
             <div style="width:100%">
-                <label class="mono-label" style="display:block;margin-bottom:2px">影响因素（自变量）</label>
-                <div style="color:#999;font-size:12px;margin-bottom:6px">
-                    <strong>勾选</strong>你想让它「显著」的项目并选方向。矩阵题按行拆开（如 第5题(颜值)、第5题(性格)），可以分别设方向。正向=分越高越容易得到正面结局，负向=越不容易，不显著=故意让它没关系。
-                </div>
+                <label class="mono-label" style="display:block;margin-bottom:2px">勾选影响因素（自变量）</label>
                 <div id="goalFactors"
                      style="display:flex;flex-wrap:wrap;gap:8px 18px;max-height:190px;overflow:auto;padding:4px 2px"></div>
                 <div id="goalHint" class="validity-hint" style="display:block;margin-top:6px" role="status"></div>
@@ -508,7 +506,7 @@
             </div>
 
             <p class="modal-note" style="margin-top:0">
-                表格一行一个选项，只改「权重」列即可，不需要凑满 100（导入时自动归一化）。
+                表格一行一个选项，只改「权重」列即可，不需要凑满 100。
                 可以只保留要改的题，没出现的题保持原样。
             </p>
 
@@ -570,9 +568,7 @@
 
         <div class="modal-body">
             <p>因为问卷星风控，同一个 IP 最多只能刷 12 份问卷，所以想要大量刷问卷，就需要代理 IP。</p>
-            <p>所谓「代理 IP 提取链接」，就是一个链接，访问它会返回类似下面的内容：</p>
-            <div class="proxy-example">14.116.214.89:44937</div>
-            <p>把这个链接粘贴到「ip代理」输入框，脚本每次填问卷前都会访问它拿到一个新 IP。</p>
+            <p>把这个 ip代理链接粘贴到「ip代理」输入框，脚本每次填问卷前都会访问它拿到一个新 IP。</p>
             <p>下面以 <strong>51 代理</strong>为例（没有广告，用这个是因为注册会送 20 元体验金，差不多可以刷几万份问卷）：</p>
 
             <h6>1. 打开 51 代理网址：<a class="proxy-reg-link"
@@ -598,7 +594,7 @@
             <img class="tutorial-img" src="static/pictures/test/5.png"
                  alt="API提取" onclick="openImageViewer(this.src)" loading="lazy">
 
-            <h6>6. 套餐选送的20积分，提取数量填1，稳定使用时长推荐3分钟，选择地区这里看你想要问卷是哪个地区给你填，你就选哪里，其余按我选的来就行，再点击生成API链接</h6>
+            <h6>6. 套餐选送的20积分，提取数量填1，稳定使用时长推荐3分钟，选择地区这里看你想让问卷哪个地区填写，就选择哪里，其余按我选的来就行，再点击生成API链接</h6>
             <img class="tutorial-img" src="static/pictures/test/6.png"
                  alt="生成API链接" onclick="openImageViewer(this.src)" loading="lazy">
 

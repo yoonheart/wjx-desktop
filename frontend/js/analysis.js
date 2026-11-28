@@ -983,6 +983,11 @@ function saveSettings() {
             proxyCheckBtn.addEventListener('click', async function() {
                 const input = document.getElementById('apiUrl');
                 const link = ((input && input.value) || '').trim();
+                if (link && !/^https?:\/\//i.test(link)) {
+                    showAlert('IP 代理提取链接需要以 http:// 或 https:// 开头', 'error', 12000);
+                    input.classList.add('is-error');
+                    return;
+                }
                 const label = proxyCheckBtn.textContent.trim();
                 proxyCheckBtn.disabled = true;
                 proxyCheckBtn.textContent = '检验中…';
@@ -1362,6 +1367,14 @@ function saveSettings() {
                 // 显示红色提示文字 + 如何获取按钮
                 setVisible('proxyErrorBox', true);
                 // 滚动/聚焦输入框
+                apiUrlInput.focus();
+                return;
+            }
+            if (useProxy && ipApiUrl && !/^https?:\/\//i.test(ipApiUrl)) {
+                document.getElementById('detailSettingsModal').classList.add('is-open');
+                const apiUrlInput = document.getElementById('apiUrl');
+                apiUrlInput.classList.add('is-error');
+                showAlert('IP 代理提取链接需要以 http:// 或 https:// 开头', 'error', 12000);
                 apiUrlInput.focus();
                 return;
             }
@@ -1766,10 +1779,10 @@ function displayMultipleChoiceOptions(question, container) {
         
         inputDiv.appendChild(probabilityInput);
         inputDiv.appendChild(percentageSpan);
-        
+
         optionDiv.appendChild(optionText);
         optionDiv.appendChild(inputDiv);
-        
+
         container.appendChild(optionDiv);
     });
 }
@@ -2068,14 +2081,16 @@ function displayScaleOptions(question, container) {
         probabilityInput.max = '100';
         probabilityInput.dataset.questionId = question.number;
         probabilityInput.dataset.optionIndex = index;
+        // 量表是表格布局：补 colIndex 让答题表导出能按列取到正确的选项标签
+        probabilityInput.dataset.colIndex = index;
         probabilityInput.style.marginRight = '5px';
-        
+
         const percentageSpan = document.createElement('span');
         percentageSpan.textContent = '%';
-        
+
         inputDiv.appendChild(probabilityInput);
         inputDiv.appendChild(percentageSpan);
-        
+
         td.appendChild(inputDiv);
         contentRow.appendChild(td);
     });
@@ -2448,8 +2463,10 @@ function saveTextAnswers() {
     // 同时更新全局变量，确保概率验证器能够读取到最新配置
     window.textAnswersConfig = textAnswersConfig;
     window.textAnswersMode = textAnswersMode;
-    
-    
+
+    // 保存后立刻刷新「未配置文本答案 / 编辑文本答案（N 条）」按钮文案
+    refreshAnswerButtons();
+
     // 保存成功提示
     showAlert('文本答案配置成功！', 'success');
     
@@ -2559,6 +2576,8 @@ function saveUniqueTextAnswers(answerItems) {
 
     window.textAnswersConfig = textAnswersConfig;
     window.textAnswersMode = textAnswersMode;
+
+    refreshAnswerButtons();
 
     showAlert(`已保存 ${n} 条答案（答案唯一）`, 'success');
 

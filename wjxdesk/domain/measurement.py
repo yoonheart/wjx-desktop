@@ -318,6 +318,29 @@ def resolve_model(survey: Survey, goal: ResearchGoal) -> MeasurementModel:
             label = "调节变量"
         groups.append((label[:12], ordinal_dangling))
 
+    # 中介路径 X*M：中介变量 M 若不在任何构念里（既不是量表/矩阵行，
+    # 也没被声明成有序题），这里补一个构念，避免它悬空。
+    med_specs: list[tuple[int, int]] = []
+    for entry in goal.mediation:
+        try:
+            x_ref = int(entry.get("x") or 0)
+            m_ref = int(entry.get("m") or 0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if x_ref > 0 and m_ref > 0:
+            med_specs.append((x_ref, m_ref))
+    covered_all = {ref for _, items in groups for ref in items}
+    med_pending = tuple(
+        m_ref for _x, m_ref in med_specs
+        if m_ref in allowed and m_ref not in covered_all
+    )
+    if med_pending:
+        try:
+            label = survey.item(split_ref(med_pending[0])[0]).title or "中介变量"
+        except KeyError:
+            label = "中介变量"
+        groups.append((label[:12], med_pending))
+
     if not groups:
         return MeasurementModel(constructs=(), notes=("问卷里没有可参与测量的题（量表或矩阵）",))
 
@@ -383,26 +406,51 @@ def resolve_model(survey: Survey, goal: ResearchGoal) -> MeasurementModel:
 
     notes: list[str] = []
     moderation: list[Moderation] = []
-    if goal.moderation and outcome_index is not None:
-        try:
-            focal = int(goal.moderation.get("focal") or 0)
-            moderator = int(goal.moderation.get("moderator") or 0)
-            effect = float(goal.moderation.get("effect") or 0.35)
-        except (TypeError, ValueError):
-            focal = moderator = 0
-            effect = 0.35
-        fi, mi = owner.get(focal), owner.get(moderator)
-        if fi is not None and mi is not None and fi != mi and fi != outcome_index:
-            moderation.append(
-                Moderation(
-                    focal=fi,
-                    moderator=mi,
-                    outcome=outcome_index,
-                    effect=max(0.05, min(0.9, effect)),
+    # 兼容旧调用直接传单条字典的情况；正常路径是元组/列表
+    moderation_entries = (
+        [goal.moderation] if isinstance(goal.moderation, Mapping) else list(goal.moderation)
+    )
+    if moderation_entries and outcome_index is not None:
+        for entry in moderation_entries:
+            try:
+                focal = int(entry.get("focal") or 0)
+                moderator = int(entry.get("moderator") or 0)
+                effect = float(entry.get("effect") or 0.35)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            fi, mi = owner.get(focal), owner.get(moderator)
+            if fi is not None and mi is not None and fi != mi and fi != outcome_index:
+                moderation.append(
+                    Moderation(
+                        focal=fi,
+                        moderator=mi,
+                        outcome=outcome_index,
+                        effect=max(0.05, min(0.9, effect)),
+                    )
                 )
-            )
-        else:
-            notes.append("调节配置不完整：自变量与调节变量都必须是可测量项目")
+            else:
+                notes.append(f"调节配置不完整：{focal} 与 {moderator} 都必须是可测量项目，且不能指向结局")
+
+    # 中介：把 X→M（a 路径）与 M→结局（b 路径）的构念间相关拉高，
+    # 让间接效应 a×b 在数据里成立；中介变量同时进入显著性体检。
+    predictor_list = list(goal.predictors)
+    direction_map = dict(goal.directions)
+    if med_specs and outcome_index is not None:
+        for x_ref, m_ref in med_specs:
+            xi, mi = owner.get(x_ref), owner.get(m_ref)
+            if xi is None or mi is None or mi == outcome_index:
+                notes.append(f"中介配置不完整：{x_ref}→{m_ref} 的自变量或中介不是可测量项目")
+                continue
+            for left, right in ((xi, mi), (mi, outcome_index)):
+                if left == right:
+                    continue
+                key = (min(left, right), max(left, right))
+                if key not in correlations:
+                    denom = max(0.15, constructs[left].loading * constructs[right].loading)
+                    correlations[key] = round(min(0.95, effect_r / denom), 4)
+            if m_ref not in predictor_list:
+                predictor_list.append(m_ref)
+                direction_map[int(m_ref)] = "+"
 
     if outcome_index is None and goal.outcome.used:
         notes.append("结局项不在任何构念里，已跳过结论构造")
@@ -425,8 +473,8 @@ def resolve_model(survey: Survey, goal: ResearchGoal) -> MeasurementModel:
             int(ref) for ref in goal.reverse if int(ref) in allowed
         ),
         moderation=tuple(moderation),
-        predictors=tuple(goal.predictors),
-        directions=dict(goal.directions),
+        predictors=tuple(predictor_list),
+        directions=direction_map,
         positive_options=tuple(goal.positive_options),
         event_rate=float(goal.event_rate),
         notes=tuple(notes),

@@ -63,8 +63,8 @@ class MeasureResult:
     significant: int
     outcome_mean: float = 0.0
     outcome_sd: float = 0.0
-    # 调节检验：(自变量, 调节变量, 交互项系数, p 值)
-    interaction: tuple[int, int, float, float] | None = None
+    # 调节检验：每条路径一个 (自变量, 调节变量, 交互项系数, p 值)
+    interaction: tuple[tuple[int, int, float, float], ...] = ()
     notes: tuple[str, ...] = ()
 
 
@@ -385,22 +385,26 @@ def diagnose(
     if len(all_refs) < 3:
         notes.append("可参与测量的题项少于 3 个，KMO 固定为 0.5，属统计学限制")
 
-    interaction: tuple[int, int, float, float] | None = None
+    interactions: list[tuple[int, int, float, float]] = []
     if model.moderation and outcome:
-        mod = model.moderation[0]
-        try:
-            focal_items = [r for r in model.constructs[mod.focal].items if r in columns]
-            moderator_items = [r for r in model.constructs[mod.moderator].items if r in columns]
-        except IndexError:
-            focal_items, moderator_items = [], []
-        if focal_items and moderator_items and len(outcome) == len(sheets):
+        for mod in model.moderation:
+            try:
+                focal_items = [r for r in model.constructs[mod.focal].items if r in columns]
+                moderator_items = [r for r in model.constructs[mod.moderator].items if r in columns]
+            except IndexError:
+                continue
+            if not (focal_items and moderator_items and len(outcome) == len(sheets)):
+                continue
+
             def _score(items: Sequence[int]) -> list[float]:
                 return [
                     sum(columns[ref][i] for ref in items) / len(items)
                     for i in range(len(sheets))
                 ]
+
             beta, p_value = _interaction_beta(outcome, _score(focal_items), _score(moderator_items))
-            interaction = (focal_items[0], moderator_items[0], beta, p_value)
+            interactions.append((focal_items[0], moderator_items[0], beta, p_value))
+    interaction = tuple(interactions)
 
     mean_outcome = sum(outcome) / len(outcome) if outcome else 0.0
     sd = 0.0
@@ -465,11 +469,26 @@ def adjust(
         correlations[key] = max(-0.95, min(0.95, base * ratio))
 
     moderation = list(model.moderation)
-    if moderation and result.interaction is not None and result.interaction[3] >= 0.05:
-        current = moderation[0]
-        moderation[0] = replace(
-            current, effect=min(0.9, max(0.05, current.effect * 1.25))
-        )
+    if moderation and result.interaction:
+        # 每条调节路径独立回调：找到与该路径对应的实测交互（p≥0.05 = 不显著）
+        for index, current in enumerate(moderation):
+            try:
+                focal_refs = set(model.constructs[current.focal].items)
+                moderator_refs = set(model.constructs[current.moderator].items)
+            except IndexError:
+                continue
+            hit = next(
+                (
+                    it
+                    for it in result.interaction
+                    if it[0] in focal_refs and it[1] in moderator_refs
+                ),
+                None,
+            )
+            if hit is not None and hit[3] >= 0.05:
+                moderation[index] = replace(
+                    current, effect=min(0.9, max(0.05, current.effect * 1.25))
+                )
 
     return replace(
         model,

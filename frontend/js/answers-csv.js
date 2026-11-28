@@ -15,7 +15,7 @@
 
     const HEADER = [
         '# ===== 数据目标：改数字即可（方向写 + / - / 0）=====',
-        '# ===== 答题权重：只改「权重」这一列，不需要凑满 100，导入时自动按比例归一化 =====',
+        '# ===== 答题权重：只改「权重」这一列，不需要凑满 100 =====',
         '# 只保留你要改的题也行，没出现的题保持原样；改动前请勿增删列。',
         '# 文本框：填空题用序号 -；某个选项里的填空用 o加序号（如 o4 = 第4个选项的填空）。',
         '题号,题目,选项序号,选项文字,权重,题型'
@@ -51,7 +51,10 @@
             const colIndex = parseInt(input.dataset.colIndex || '0', 10);
             const headText = headers[colIndex + 1] ? headers[colIndex + 1].textContent.trim() : '';
             const rowText = row ? (row.querySelector('td') || {}).textContent || '' : '';
-            return (rowText.trim() + ' ' + headText).trim() || ('列' + (colIndex + 1));
+            // 量表题的行首单元格是「概率」占位文字，不是选项描述，跳过它
+            const rowLabel = rowText.trim();
+            const rowPart = rowLabel && rowLabel !== '概率' ? rowLabel + ' ' : '';
+            return (rowPart + headText).trim() || ('列' + (colIndex + 1));
         }
         const holder = input.closest('.option-item, .scale-item, div');
         if (holder) {
@@ -84,10 +87,16 @@
         const corrText = Object.keys(goal.dimension_correlations || {}).map(function (key) {
             return key + ':' + goal.dimension_correlations[key];
         }).join(';');
-        const mod = goal.moderation || {};
-        const modText = (mod.focal && mod.moderator)
-            ? mod.focal + '*' + mod.moderator + ':' + (mod.effect || 0.3)
-            : '';
+        const mods = goal.moderation || [];
+        const modList = Array.isArray(mods) ? mods : (mods.focal ? [mods] : []);
+        const modText = modList.map(function (m) {
+            return m.focal + '*' + m.moderator + ':' + (m.effect || 0.3);
+        }).join(';');
+        const meds = goal.mediation || [];
+        const medList = Array.isArray(meds) ? meds : (meds.x ? [meds] : []);
+        const medText = medList.map(function (m) {
+            return m.x + '*' + m.m;
+        }).join(';');
         const autoBox = document.getElementById('goalAutoDim');
         return [
             '# 启用,是',
@@ -103,6 +112,7 @@
             '# 有序题,' + (goal.ordinal_items || []).join(','),
             '# 反向,' + (goal.reverse || []).join(','),
             '# 调节,' + modText,
+            '# 中介,' + medText,
             '# 结局题,' + (goal.outcome_question || ''),
             '# 结局项,' + items.join(','),
             '# 结局合成,' + aggregate,
@@ -544,12 +554,33 @@
         }
         if (settings['调节'] !== undefined) {
             const raw = String(settings['调节'] || '').trim();
-            if (raw && !/^\d+\*\d+\s*:\s*\d*\.?\d+$/.test(raw)) {
-                errors.push('调节：格式应为 501*4:0.30（自变量*调节变量:效应量）');
+            const parts = raw ? raw.split(/[;；]+/) : [];
+            const bad = parts.some(function (part) {
+                const chunk = part.trim();
+                return chunk && !/^\d+\*\d+\s*:\s*\d*\.?\d+$/.test(chunk);
+            });
+            if (bad) {
+                errors.push('调节：格式应为 501*4:0.30（自变量*调节变量:效应量），多条用 ; 分隔');
             } else {
                 const el = document.getElementById('goalModeration');
                 if (el) {
-                    el.value = raw;
+                    el.value = parts.join(';');
+                }
+            }
+        }
+        if (settings['中介'] !== undefined) {
+            const raw = String(settings['中介'] || '').trim();
+            const parts = raw ? raw.split(/[;；]+/) : [];
+            const bad = parts.some(function (part) {
+                const chunk = part.trim();
+                return chunk && !/^\d+\*\d+$/.test(chunk);
+            });
+            if (bad) {
+                errors.push('中介：格式应为 501*401（自变量*中介变量），多条用 ; 分隔');
+            } else {
+                const el = document.getElementById('goalMediation');
+                if (el) {
+                    el.value = parts.join(';');
                 }
             }
         }
@@ -763,8 +794,15 @@
                 if (corrCount) {
                     bits.push('相关 ' + corrCount + ' 条');
                 }
-                if (goalNow.moderation && goalNow.moderation.focal) {
-                    bits.push('调节 1 条');
+                const modCount = Array.isArray(goalNow.moderation)
+                    ? goalNow.moderation.length
+                    : (goalNow.moderation && goalNow.moderation.focal ? 1 : 0);
+                if (modCount) {
+                    bits.push('调节 ' + modCount + ' 条');
+                }
+                const medCount = Array.isArray(goalNow.mediation) ? goalNow.mediation.length : 0;
+                if (medCount) {
+                    bits.push('中介 ' + medCount + ' 条');
                 }
                 message += '\n数据目标：' + bits.join(' · ');
             }
@@ -796,7 +834,7 @@
         '【先读懂编号】',
         '- 整题：直接写题号，如 8 = 第8题（单选/量表/下拉都用这种）',
         '- 矩阵的某一行：题号×100＋行号，如 503 = 第5题第3行，1002 = 第10题第2行',
-        '- 下文出现的一切编号（结局项 / 影响因素 / 反向 / 有序题 / 调节）都按这个规则',
+        '- 下文出现的一切编号（结局项 / 影响因素 / 反向 / 有序题 / 调节 / 中介）都按这个规则',
         '- # 构念 的 0=[...];1=[...] 是「构念编号 → 项目列表」，只读信息，不要改',
         '',
         '【请这样改】',
@@ -819,10 +857,13 @@
         '   # 反向 → 哪些题的选项是反向的（填项目编号，逗号分隔），等价于 SPSS 里做 6-x；',
         '        这些题会反向取分，α/KMO 也按反向计分后的分数计算',
         '   # 有序题 → 把哪些【单选题】当成有序测量；填矩阵题编号会打乱结构',
-        '   # 调节 → 一条调节路径，格式 自变量项目*调节项目:效应量，',
+        '   # 调节 → 调节路径，格式 自变量项目*调节项目:效应量，多条用 ; 分隔；',
         '        例如 501*4:0.30 表示「编号 501 的项目受编号 4 的项目调节」，',
         '        效应量 0.2~0.5 比较自然；调节项目是独立配置，',
         '        不要求写进 # 有序题，矩阵行也可以当调节变量',
+        '   # 中介 → 中介路径，格式 自变量项目*中介项目，多条用 ; 分隔；',
+        '        例如 501*401 表示「编号 501 经编号 401 中介影响结局」；',
+        '        中介项目与调节项目一样，必须是量表题或矩阵行',
         '',
         '2. 结局（因变量）：',
         '   可写进 # 结局项，格式是项目编号，英文逗号分隔：',
@@ -843,8 +884,8 @@
         '   注意：已经用作结局的项目不要再写进影响因素（自己解释自己没有意义）。',
         '',
         '4. 权重列：',
-        '   每行填 0~100 的整数，同一题内要有主次（如 60/30/10）；',
-        '   不需要刚好等于 100，导入时按比例归一化；量表题权重随意填即可。',
+        '   每行填 0~100 的整数，同一题内要有主次（如 60/30/10），不必凑满 100；',
+        '   量表题权重随意填即可。',
         '',
         '5. 文本框（选项序号为 - 或 o4 的行）：',
         '   必须逐行填不同内容，不要所有行写同一句。',
@@ -854,7 +895,7 @@
         '   表头注释里会写明本问卷是否有填空。',
         '',
         '6. 多选题（如段位）：',
-        '   权重只决定被选中的概率，同一题内保持有主次即可。',
+        '   同一题内保持有主次即可。',
         '',
         '7. 只做信效度（不要回归结论）：',
         '   把 # 结局项 与 # 影响因素 都留空，并把 # 至少显著 写成 0，',

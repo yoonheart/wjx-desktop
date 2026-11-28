@@ -61,6 +61,76 @@ def test_multi_respects_bounds() -> None:
         assert low <= len(picks) <= high
 
 
+def test_multi_literal_appearance_rates() -> None:
+    """字面出现率语义（总和 > 100）：填多少 ≈ 出现多少，兜底抬高被反解补偿抵消。"""
+    survey = _survey()
+    weights = (70, 40, 30, 30, 20, 10)  # 总和 200
+    strategy = Strategy(items={2: ItemRule(weights=weights)})
+    count = 2000
+    hits = [0] * 6
+    for unit in range(1, count + 1):
+        picks = generate_sheet(survey, strategy, seed=2026, unit=unit).picks_of(2)
+        for pick in picks:
+            hits[pick - 1] += 1
+    for index, weight in enumerate(weights):
+        appearance = hits[index] / count
+        assert abs(appearance - weight / 100) <= 0.05, (
+            index, appearance, weight
+        )
+
+
+def test_multi_compensation_works_near_threshold() -> None:
+    """总和刚过 100（=120）时补偿也要生效：填 40% 的选项实测约 40%。"""
+    survey = _survey()
+    weights = (40, 30, 30, 20, 0, 0)  # 总和 120
+    strategy = Strategy(items={2: ItemRule(weights=weights)})
+    count = 3000
+    hits = [0] * 6
+    for unit in range(1, count + 1):
+        picks = generate_sheet(survey, strategy, seed=31, unit=unit).picks_of(2)
+        for pick in picks:
+            hits[pick - 1] += 1
+    for index, weight in enumerate(weights):
+        appearance = hits[index] / count
+        assert abs(appearance - weight / 100) <= 0.03, (
+            index, appearance, weight
+        )
+
+
+def test_multi_sum_100_keeps_legacy_behavior() -> None:
+    """总和恰为 100 走经典逻辑：平均选择数 ≈ 选中数中点，而不是字面出现率。"""
+    survey = _survey()
+    weights = (10, 15, 20, 25, 30, 0)  # 总和 100
+    strategy = Strategy(items={2: ItemRule(weights=weights)})
+    count = 1000
+    total = 0
+    first_hits = 0
+    for unit in range(1, count + 1):
+        picks = generate_sheet(survey, strategy, seed=9, unit=unit).picks_of(2)
+        total += len(picks)
+        if 1 in picks:
+            first_hits += 1
+    average = total / count
+    # 经典逻辑：归一化 [0.10,0.15,0.20,0.25,0.30,0] × 中点 3.5 → 平均约 3.35；
+    # 若误走字面语义平均只会有约 1.0，选项 1 出现率只有 10%。
+    assert 3.0 <= average <= 3.7, average
+    assert first_hits / count > 0.25, first_hits / count
+
+
+def test_multi_sum_controls_average_selections() -> None:
+    """总和 > 100 时平均每份选择数 ≈ 总和 ÷ 100（补偿不应改变总量）。"""
+    survey = _survey()
+    # 6 个选项，总和 300 → 平均每份 3 个
+    weights = (80, 60, 50, 40, 40, 30)
+    strategy = Strategy(items={2: ItemRule(weights=weights)})
+    count = 1500
+    total = 0
+    for unit in range(1, count + 1):
+        total += len(generate_sheet(survey, strategy, seed=7, unit=unit).picks_of(2))
+    average = total / count
+    assert abs(average - 3.0) < 0.25, average
+
+
 def test_latent_raises_consistency() -> None:
     """潜变量越高，同一份答卷内部的量表题越同向。"""
     survey = Survey(

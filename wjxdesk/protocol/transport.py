@@ -40,7 +40,10 @@ class HttpTransport:
         if exit_addr and exit_addr != "direct":
             auth = ""
             if "@" in exit_addr:
-                exit_addr, auth = exit_addr.split("@", 1)
+                # 形如 "user:pass@host:port"：@ 前面是账密、后面是地址。
+                # 以前这里把两半接反了，拼出 http://host:port@user:pass，
+                # httpx 直接把密码当成端口号抛出 InvalidURL —— 账密模式从来连不出去。
+                auth, exit_addr = exit_addr.split("@", 1)
             proxy = f"http://{auth + '@' if auth else ''}{exit_addr}"
         client = httpx.AsyncClient(
             timeout=self._timeout,

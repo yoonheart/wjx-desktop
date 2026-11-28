@@ -511,6 +511,19 @@ class TaskRunner:
             outcome = classifier.classify(response)
             elapsed_ms = int((time.perf_counter() - started) * 1000)
 
+            # 每次提交失败都落一条日志：否则「一直转圈」时用户看不到卡在哪
+            if outcome.verdict is not Verdict.SUCCESS:
+                logger.info(
+                    "第 %d 份提交未成功（出口 %s，第 %d 次尝试）：%s",
+                    unit, addr or "-", attempts,
+                    outcome.detail or outcome.verdict.value,
+                )
+                error_log.info(
+                    "第 %d 份提交未成功（出口 %s，第 %d 次尝试）：%s",
+                    unit, addr or "-", attempts,
+                    outcome.detail or outcome.verdict.value,
+                )
+
             self.pool.report(
                 addr,
                 ok=outcome.verdict is Verdict.SUCCESS,

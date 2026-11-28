@@ -8,6 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -21,11 +26,14 @@ from wjxdesk.domain.errors import WjxDeskError
 from wjxdesk.domain.strategy import Strategy, default_strategy
 from wjxdesk.protocol.proxy_probe import check as probe_proxy
 from wjxdesk.runtime.gate import estimate
-from wjxdesk.storage.settings import export_dir
+from wjxdesk.storage.settings import data_dir, export_dir
+from wjxdesk.version import VERSION
 from wjxdesk.web.envelope import err, ok
 from wjxdesk.web.legacy import legacy_questions, strategy_from_legacy
 from wjxdesk.web.livereload import FrontendWatcher, inject
 from wjxdesk.web.state import AppContext
+
+UPDATE_REPO_API = "https://api.github.com/repos/yoonheart/wjx-desktop/releases/latest"
 
 _KIND_CN = {
     ItemKind.SINGLE: "单选题",
@@ -442,4 +450,207 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
     async def legacy_stop(task_id: str) -> Any:
         return await stop(task_id)
 
+    # -- 桌面窗口 -----------------------------------------------------------
+
+    @app.post("/api/desktop/raise")
+    async def desktop_raise() -> Any:
+        """把已有窗口带到前台（单实例：第二次双击时由新进程调用）。"""
+        raised = False
+        try:
+            import webview as _webview
+
+            window = _webview.windows[0] if _webview.windows else None
+            if window is not None:
+                for name in ("restore", "show"):
+                    method = getattr(window, name, None)
+                    if callable(method):
+                        try:
+                            method()
+                            raised = True
+                        except Exception:
+                            continue
+        except Exception:
+            pass
+        return ok({"raised": raised})
+
+    @app.post("/api/desktop/close")
+    async def desktop_close() -> Any:
+        """关闭软件（前端关窗钩子与更新重启都会用到）。"""
+        ctx.shutdown()
+        threading.Timer(0.4, lambda: os._exit(0)).start()
+        return ok({"closing": True})
+
+    # -- 更新 ---------------------------------------------------------------
+
+    update_state: dict[str, Any] = {
+        "state": "idle", "received": 0, "total": 0, "path": "", "error": "",
+    }
+
+    def _update_worker(url: str, target: Path) -> None:
+        import httpx as _httpx
+
+        try:
+            with _httpx.Client(
+                timeout=None, follow_redirects=True,
+                headers={"User-Agent": "wjx-desktop-updater"},
+                verify=_update_ssl_context(),
+            ) as client:
+                with client.stream("GET", url) as response:
+                    response.raise_for_status()
+                    total = int(response.headers.get("content-length") or 0)
+                    update_state.update(state="downloading", received=0, total=total, error="")
+                    done = 0
+                    with open(target, "wb") as fh:
+                        for chunk in response.iter_bytes(65536):
+                            fh.write(chunk)
+                            done += len(chunk)
+                            update_state["received"] = done
+            update_state.update(state="done", received=done, total=max(total, done), path=str(target))
+        except Exception as exc:
+            update_state.update(state="error", error=str(exc))
+
+    @app.get("/api/update/version")
+    async def update_version() -> Any:
+        return ok({"current": VERSION})
+
+    @app.get("/api/update/check")
+    async def update_check() -> Any:
+        import httpx as _httpx
+
+        try:
+            async with _httpx.AsyncClient(timeout=10.0, verify=_update_ssl_context()) as client:
+                response = await client.get(UPDATE_REPO_API, headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "wjx-desktop-updater",
+                })
+            if response.status_code != 200:
+                return JSONResponse(err(f"GitHub 返回 HTTP {response.status_code}"))
+            payload = response.json()
+        except Exception as exc:
+            return JSONResponse(err(f"检查更新失败：{exc}"))
+
+        latest = str(payload.get("tag_name") or "").lstrip("vV").strip()
+        download_url = ""
+        for asset in payload.get("assets") or []:
+            name = str(asset.get("name") or "")
+            if name.endswith(".zip"):
+                if not download_url or "win64" in name:
+                    download_url = str(asset.get("browser_download_url") or "")
+        return ok({
+            "current": VERSION,
+            "latest": latest,
+            "notes": str(payload.get("body") or ""),
+            "html_url": str(payload.get("html_url") or ""),
+            "download_url": download_url,
+            "update_available": bool(_version_lt(VERSION, latest)),
+        })
+
+    @app.post("/api/update/download")
+    async def update_download(request: Request) -> Any:
+        body = await request.json()
+        url = str(body.get("url") or "")
+        prefix = "https://github.com/yoonheart/wjx-desktop/releases/download/"
+        if not url.startswith(prefix):
+            return JSONResponse(err("更新包地址不合法"))
+        if update_state.get("state") == "downloading":
+            return ok({"state": "downloading", "received": update_state["received"],
+                       "total": update_state["total"]})
+        target_dir = data_dir() / "update"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target = target_dir / "wjx-desktop-update.zip"
+        threading.Thread(target=_update_worker, args=(url, target), daemon=True).start()
+        return ok({"state": "downloading"})
+
+    @app.get("/api/update/progress")
+    async def update_progress() -> Any:
+        return ok({
+            "state": update_state.get("state"),
+            "received": update_state.get("received"),
+            "total": update_state.get("total"),
+            "error": update_state.get("error"),
+        })
+
+    @app.post("/api/update/apply")
+    async def update_apply() -> Any:
+        path = str(update_state.get("path") or "")
+        if not path or not Path(path).exists():
+            return JSONResponse(err("还没有下载完成的更新包"))
+        if not getattr(sys, "frozen", False):
+            return JSONResponse(err("开发模式下请在项目目录手动替换文件"))
+        app_dir = Path(sys.executable).resolve().parent
+        updater = Path(tempfile.gettempdir()) / "wjxdesk_updater.ps1"
+        updater.write_text(_updater_script(path, str(app_dir)), encoding="utf-8-sig")
+        try:
+            subprocess.Popen(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(updater)],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                close_fds=True,
+            )
+        except Exception as exc:
+            return JSONResponse(err(f"启动更新程序失败：{exc}"))
+        # 给响应留出返回时间，然后整个进程退出，让 updater 接管替换与重启
+        threading.Timer(1.5, lambda: os._exit(0)).start()
+        return ok({"restarting": True})
+
     return app
+
+
+def _update_ssl_context() -> "ssl.SSLContext":
+    """更新检查用的 TLS 上下文。
+
+    打包后的 exe 里 certifi 的 CA 包有时缺中间证书（GitHub 链上报
+    CERTIFICATE_VERIFY_FAILED），这里在 certifi 之外再并入 Windows
+    系统证书库，双保险。
+    """
+    import ssl
+
+    context = ssl.create_default_context()
+    try:
+        import certifi
+
+        context.load_verify_locations(cafile=certifi.where())
+    except Exception:
+        pass
+    if sys.platform == "win32":
+        for store in ("CA", "ROOT"):
+            try:
+                for cert, _encoding, _trust in ssl.enum_certificates(store):
+                    try:
+                        context.load_verify_locations(cadata=cert)
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+    return context
+
+
+def _version_lt(current: str, latest: str) -> bool:
+    """版本号比较：latest 严格大于 current 才算有更新。解析失败返回 False。"""
+    def parse(text: str) -> tuple[int, ...] | None:
+        text = str(text or "").strip().lstrip("vV")
+        if not text or not text[0].isdigit():
+            return None
+        try:
+            return tuple(int(part) for part in text.split("."))
+        except ValueError:
+            return None
+
+    left, right = parse(current), parse(latest)
+    if left is None or right is None:
+        return False
+    return right > left
+
+
+def _updater_script(zip_path: str, app_dir: str) -> str:
+    """生成更新器脚本：等主进程退出 → 解压覆盖 → 重启软件。"""
+    return f"""param([string]$ZipPath, [string]$AppDir)
+Start-Sleep -Seconds 3
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('wjxdesk_update_' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $ZipPath -DestinationPath $stage -Force
+$src = Join-Path $stage '问卷星助手'
+if (-not (Test-Path $src)) {{ $src = $stage }}
+Copy-Item (Join-Path $src '*') -Destination $AppDir -Recurse -Force
+Start-Process (Join-Path $AppDir '问卷星助手.exe')
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+"""

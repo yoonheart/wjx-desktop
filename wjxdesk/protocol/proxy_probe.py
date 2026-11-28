@@ -21,11 +21,10 @@ import time
 
 import httpx
 
-from wjxdesk.protocol.proxy import Exit
+from wjxdesk.protocol.proxy import Exit, auth_from_link, parse_exits
 
 IP_ECHO = "https://ipinfo.io/ip"
 IP_JSON = "https://ipinfo.io/json"
-_ADDR_RE = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})")
 _WHITELIST_HINTS = ("白名单", "10101", "未匹配", "whitelist", "not allowed")
 _AUTH_HINTS = ("认证", "auth", "password", "用户名")
 
@@ -44,12 +43,9 @@ def _looks_like(fragment: str, hints: tuple[str, ...]) -> bool:
 
 def _parse_exit(raw: str) -> tuple[Exit | None, str]:
     """返回 (出口, 有效期文本)。解析器与刷问卷时完全一致。"""
-    exit_node = Exit._parse_json(raw)
-    if exit_node is not None:
-        return exit_node, ""
-    found = _ADDR_RE.search(raw or "")
-    if found:
-        return Exit.parse(found.group(0)), ""
+    exits = parse_exits(raw)
+    if exits:
+        return exits[0], ""
     return None, ""
 
 
@@ -67,7 +63,10 @@ def judge(code: int, body: str) -> tuple[str, str, str]:
             "或账密模式但链接没带账号密码。"
         )
     if code == 403:
-        return "proxy_refused", "", "403：被代理拒绝，常见原因是额度用完、并发超限，或该 IP 已被拉黑。"
+        return "proxy_refused", "", (
+            "403：被代理网关拒绝。常见原因：账密模式但账号密码不对、"
+            "额度用完、并发超限，或该 IP 已被拉黑。"
+        )
     return "probe_failed", "", f"出口返回异常状态码 {code}，建议换一个提取方式再试。"
 
 
@@ -139,6 +138,15 @@ async def check(
             else:
                 result["hint"] = "提取链接返回为空，通常是额度用完或链接已失效。"
             return result
+
+        # 账密模式：把链接里的账号密码盖到出口上，走出口时随请求带上
+        auth_user, auth_pass = auth_from_link(link)
+        if auth_user and auth_pass and not exit_node.username:
+            from dataclasses import replace as _replace
+
+            exit_node = _replace(
+                exit_node, username=auth_user, password=auth_pass
+            )
 
         result["exit_addr"] = exit_node.addr
         result["extract_ok"] = True

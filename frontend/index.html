@@ -13,12 +13,21 @@
 <div class="page">
     <div class="top-rule"></div>
 
+    <button type="button" id="settingsBtn" class="settings-btn" title="设置与更新"
+            aria-label="设置与更新"><i class="fa fa-cog"></i></button>
+
     <main class="wrap wrap--narrow stage">
         <div class="hero hero--home">
 
             <h1 class="hero-title reveal reveal-1">
                 <span>问卷星</span><span class="hero-title-light">自动填写系统</span>
             </h1>
+
+            <div id="updateBanner" class="update-banner is-hidden">
+                <i class="fa fa-arrow-circle-up" aria-hidden="true"></i>
+                <span>新版本 <strong>v<span id="updateBannerVersion"></span></strong> 可用</span>
+                <button type="button" id="updateBannerBtn" class="update-banner-btn">查看</button>
+            </div>
 
             <form class="hero-form reveal reveal-2" onsubmit="return false;">
                 <div class="url-row">
@@ -75,6 +84,7 @@
             </div>
 
             <div class="hero-foot reveal reveal-4">
+                <p class="version-line">当前版本 <span id="homeVersion">…</span></p>
                 <p class="disclaimer-free">本工具为免费工具</p>
                 <p class="disclaimer">
                     本工具仅用于技术研究和学习，不得用于任何非法用途或商业活动。
@@ -97,6 +107,42 @@
         <div class="modal-footer">
             <button type="button" class="btn" id="confirmCancel">取消</button>
             <button type="button" class="btn btn-primary" id="confirmOk">确认</button>
+        </div>
+    </div>
+</div>
+
+<!-- 设置与更新 -->
+<div id="settingsModal" class="modal">
+    <div class="modal-content modal-content--settings">
+        <button type="button" class="close" aria-label="关闭">&times;</button>
+        <div class="modal-title">设置</div>
+        <div class="modal-body">
+            <div class="settings-version-row">
+                <span>当前版本 <strong id="settingsVersion">…</strong></span>
+                <button type="button" class="btn btn-sm" id="checkUpdateBtn">检查更新</button>
+            </div>
+            <div id="updatePanel" class="settings-update is-hidden">
+                <p class="update-headline">发现新版本 <strong>v<span id="latestVersion"></span></strong></p>
+                <pre id="updateNotes" class="update-notes"></pre>
+                <button type="button" class="btn btn-primary" id="updateNowBtn">立即更新</button>
+                <div id="updateProgress" class="driver-track is-hidden" style="margin-top:10px">
+                    <div id="updateBar" class="driver-fill" role="progressbar"
+                         aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+                <div style="font-size:12px;color:#9ca3af;margin-top:4px">
+                    下载进度 <span id="updatePercent">0</span>%
+                </div>
+            </div>
+            <div id="updateDone" class="settings-update is-hidden">
+                <p>更新包下载完成。</p>
+                <button type="button" class="btn btn-primary" id="applyUpdateBtn">重启并应用更新</button>
+                <p style="font-size:12px;color:#9ca3af;margin-top:8px">
+                    程序会自动退出并由更新器替换文件，完成后自动重新打开。
+                </p>
+            </div>
+            <div id="updateUpToDate" class="settings-update is-hidden">
+                <p style="margin:0">当前已是最新版本。</p>
+            </div>
         </div>
     </div>
 </div>
@@ -296,5 +342,6 @@
     <script src="/static/js/goal-panel.js"></script>
     <script src="/static/js/confirm.js"></script>
 <script src="/static/js/url-history.js"></script>
+<script src="/static/js/update.js"></script>
 </body>
 </html>

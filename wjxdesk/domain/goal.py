@@ -153,6 +153,21 @@ def _parse_numbers(spec: str) -> list[int]:
     return found
 
 
+def _relation_list(value: Any) -> list[dict[str, Any]]:
+    """把调节/中介字段归一化成字典列表。
+
+    正常存的是元组；兼容直接以单条字典构造的旧用法（迭代字典会拿到键，
+    直接 dict() 会炸，所以这里先判断类型再包装）。
+    """
+    if isinstance(value, Mapping):
+        return [dict(value)]
+    out: list[dict[str, Any]] = []
+    for entry in value or ():
+        if isinstance(entry, Mapping):
+            out.append(dict(entry))
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class ResearchGoal:
     """用户想要的数据长什么样。"""
@@ -173,8 +188,11 @@ class ResearchGoal:
     marginals: Mapping[int, tuple[float, ...]] = field(default_factory=dict)
     # 把指定单选题当成有序测量（例如"使用时长 1~4 档"要当调节变量）
     ordinal_items: tuple[int, ...] = ()
-    # 调节：{"focal": 自变量项目, "moderator": 调节项目, "effect": 0.35}
-    moderation: Mapping[str, float] = field(default_factory=dict)
+    # 调节：[{"focal": 自变量项目, "moderator": 调节项目, "effect": 0.35}, …]
+    # 支持多条路径；读旧配置时单条 {"focal":…} 会自动包装成列表
+    moderation: tuple[Mapping[str, float], ...] = ()
+    # 中介：[{"x": 自变量项目, "m": 中介项目}, …]；结局复用 outcome
+    mediation: tuple[Mapping[str, float], ...] = ()
 
     # -- 效度 --
     kmo_target: float = 0.70
@@ -258,7 +276,8 @@ class ResearchGoal:
             "target_effect": self.target_effect,
             "marginals": {str(k): list(v) for k, v in self.marginals.items()},
             "ordinal_items": list(self.ordinal_items),
-            "moderation": dict(self.moderation),
+            "moderation": _relation_list(self.moderation),
+            "mediation": _relation_list(self.mediation),
             "kmo_target": self.kmo_target,
             "outcome_question": self.outcome.question,
             "outcome_items": list(self.outcome.items),
@@ -317,6 +336,23 @@ class ResearchGoal:
             if len(values) >= 2 and sum(values) > 0:
                 marginals[ref] = values
 
+        def _relation_entries(raw_value: Any, fields: tuple[str, ...], default: float) -> list[dict[str, float]]:
+            """调节/中介条目：接受单条对象（旧格式）或列表，统一成字典列表。"""
+            entries_raw = raw_value
+            if isinstance(entries_raw, Mapping):
+                entries_raw = [entries_raw]
+            out: list[dict[str, float]] = []
+            if not isinstance(entries_raw, (list, tuple)):
+                return out
+            for entry in entries_raw:
+                if not isinstance(entry, Mapping):
+                    continue
+                try:
+                    out.append({name: float(entry.get(name) or default) for name in fields})
+                except (TypeError, ValueError):
+                    continue
+            return out
+
         goal = cls(
             enabled=bool(raw.get("enabled", False)),
             alpha_target=float(raw.get("alpha_target", 0.85)),
@@ -327,11 +363,10 @@ class ResearchGoal:
             target_effect=float(raw.get("target_effect", 0.45)),
             marginals=marginals,
             ordinal_items=parse_refs(raw.get("ordinal_items")),
-            moderation={
-                str(k): float(v)
-                for k, v in (raw.get("moderation") or {}).items()
-                if str(v).replace(".", "", 1).replace("-", "", 1).isdigit()
-            },
+            moderation=tuple(
+                _relation_entries(raw.get("moderation"), ("focal", "moderator", "effect"), 0.0)
+            ),
+            mediation=tuple(_relation_entries(raw.get("mediation"), ("x", "m"), 0.0)),
             kmo_target=float(raw.get("kmo_target", 0.70)),
             outcome_items=items,
             outcome_aggregate=aggregate,

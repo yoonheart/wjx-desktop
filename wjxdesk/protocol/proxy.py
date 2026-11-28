@@ -11,11 +11,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from wjxdesk.domain.errors import ExitPoolEmpty, ProxyConfigError
+
+_ADDR_RE = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})")
 
 _DIRECT = "direct"
 
@@ -27,6 +31,109 @@ _WHITELIST_HINTS = ("白名单", "未匹配", "10101")
 def _looks_like_config_error(text: str) -> bool:
     lowered = (text or "").lower()
     return any(hint.lower() in lowered for hint in _CONFIG_HINTS)
+
+
+def parse_exits(text: str) -> list["Exit"]:
+    """从提取返回里解析出口列表，三层兜底，适配各家代理商：
+
+    1. JSON（常见字段 server / proxy / ip / host + port，支持多条与 deadline）；
+    2. 纯文本逐行（每行一个 ip:port，也支持 user:pass@host:port）；
+    3. 任意格式兜底：整段文本里扫所有 ip:port——有的平台返回 JSON/其他
+       文本格式，IP 和端口混在一起，也能正确提出来。
+    """
+    text = text or ""
+    exits: list[Exit] = []
+    seen: set[str] = set()
+
+    stripped = text.strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            payload = json.loads(stripped)
+        except Exception:
+            payload = None
+
+        items: list[dict] = []
+        if isinstance(payload, dict):
+            data = payload.get("data")
+            if isinstance(data, list):
+                items = [i for i in data if isinstance(i, dict)]
+            elif isinstance(data, dict):
+                items = [data]
+            if not items:
+                for key in ("result", "list", "proxies", "rows"):
+                    inner = payload.get(key)
+                    if isinstance(inner, list):
+                        items = [i for i in inner if isinstance(i, dict)]
+                        break
+                if not items and (payload.get("ip") or payload.get("server") or payload.get("host")):
+                    items = [payload]
+        elif isinstance(payload, list):
+            items = [i for i in payload if isinstance(i, dict)]
+
+        for item in items:
+            server = str(item.get("server") or item.get("proxy") or ""
+                         or item.get("ip") or item.get("host") or "")
+            if not server and item.get("proxy_ip"):
+                server = str(item.get("proxy_ip"))
+            port = item.get("port") or item.get("proxy_port")
+            if server and port and ":" not in server:
+                server = f"{server}:{port}"
+            if not server:
+                continue
+            exit_node = Exit.parse(server)
+            if exit_node is None:
+                continue
+            deadline = str(item.get("deadline") or item.get("expire") or "")
+            if deadline:
+                exit_node = Exit._with_deadline(exit_node, deadline)
+            if exit_node.addr not in seen:
+                seen.add(exit_node.addr)
+                exits.append(exit_node)
+
+    if not exits:
+        for line in text.splitlines():
+            exit_node = Exit.parse(line)
+            if exit_node and exit_node.addr not in seen:
+                seen.add(exit_node.addr)
+                exits.append(exit_node)
+
+    if not exits:
+        for match in _ADDR_RE.finditer(text):
+            exit_node = Exit.parse(match.group(0))
+            if exit_node and exit_node.addr not in seen:
+                seen.add(exit_node.addr)
+                exits.append(exit_node)
+    return exits
+
+
+def auth_from_link(link: str) -> tuple[str, str]:
+    """从提取链接的 URL 参数里取代理账密。
+
+    51daili 账密模式的认证参数是 accessName / accessPassword（实测确认
+    用户名用 accessName，用 uid 会被网关拒绝）。白名单模式的链接没有
+    这两个参数，返回空串，出口保持免认证。
+    """
+    if not link:
+        return "", ""
+    from urllib.parse import parse_qs, urlparse
+
+    try:
+        query = parse_qs(urlparse(link).query, keep_blank_values=True)
+    except Exception:
+        return "", ""
+
+    def first(*names: str) -> str:
+        for name in names:
+            values = query.get(name)
+            if values and values[0].strip():
+                return values[0].strip()
+        return ""
+
+    return first("accessName", "username", "user"), first("accessPassword", "password")
+
+
+def _looks_like(text: str, fragment: str) -> bool:
+    return fragment.lower() in (text or "").lower()
 
 
 def _mentions_whitelist(text: str) -> bool:
@@ -114,6 +221,18 @@ class Exit:
                 except Exception:
                     continue
         return base
+
+    def _with_deadline(exit_node: "Exit", deadline: str) -> "Exit":
+        """给出口补上到期时间；解析不了就原样返回。"""
+        import datetime as _dt
+
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+            try:
+                moment = _dt.datetime.strptime(deadline.strip(), fmt)
+                return replace(exit_node, expires_at=moment.timestamp())
+            except Exception:
+                continue
+        return exit_node
 
     @classmethod
     def parse(cls, line: str) -> "Exit | None":
@@ -240,7 +359,15 @@ class ExitPool:
             response.raise_for_status()
             text = response.text
 
-        parsed = [e for e in (Exit.parse(line) for line in text.splitlines()) if e]
+        parsed = parse_exits(text)
+        # 账密模式：把链接里带的账号密码盖到每个出口上（返回的 ip:port
+        # 本身不含认证，认证发生在使用出口时的隧道网关上）。
+        auth_user, auth_pass = auth_from_link(self.link)
+        if auth_user and auth_pass:
+            parsed = [
+                replace(e, username=e.username or auth_user, password=e.password or auth_pass)
+                for e in parsed
+            ]
         async with self._lock:
             if parsed:
                 known = {e.addr for e in self._exits}

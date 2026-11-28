@@ -70,9 +70,14 @@ _DOCS: dict[str, Any] = {
                                   "用它反推构念间相关"},
         "ordinal_items": {"type": "list[int]",
                           "desc": "把指定单选题当成有序测量（如使用时长 1~4 档），可作调节变量"},
-        "moderation": {"type": "object",
-                       "desc": "调节路径 {\"focal\": 自变量项目, \"moderator\": 调节项目, "
-                               "\"effect\": 0.35}；effect 越大交互项越显著"},
+        "moderation": {"type": "list[object]",
+                       "desc": "调节路径列表 [{\"focal\": 自变量项目, \"moderator\": 调节项目, "
+                               "\"effect\": 0.35}, …]，支持多条；effect 越大交互项越显著。"
+                               "旧的单条对象格式读取时自动包装成列表"},
+        "mediation": {"type": "list[object]",
+                      "desc": "中介路径列表 [{\"x\": 自变量项目, \"m\": 中介项目}, …]；"
+                              "结局复用 outcome。程序拉高 X→M 与 M→结局 的构念间相关，"
+                              "让中介分析的间接效应显著"},
         "marginals": {"type": "object",
                       "desc": "{项目编号: [各选项占比]}，留空用默认的中间偏高形状"},
         "outcome_items": {"type": "list[int]",
@@ -90,7 +95,10 @@ _DOCS: dict[str, Any] = {
         "attempts": {"type": "int", "desc": "最多重算几次来找达标组合"},
     }},
     "item_rule": {"type": "object", "desc": "单题规则", "fields": {
-        "weights": {"type": "list[float]", "desc": "各选项权重，不必归一化"},
+        "weights": {"type": "list[float]",
+                    "desc": "各选项权重。多选题双轨：总和=100 走经典多选（归一化 × 最少/最多选中点）；"
+                            "总和>100 时填的数即出现率（%），程序自动抵消兜底抬高；"
+                            "总和<100 按占比归一化。其它题型是相对权重，自动归一化"},
         "skew": {"type": "object", "desc": "形状倾向", "fields": {
             "shape": {"type": "str", "desc": "uniform | right | left | center | bimodal"},
             "strength": {"type": "float", "desc": "强度 0~5，0 等于均匀"},

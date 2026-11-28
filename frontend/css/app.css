@@ -2360,3 +2360,96 @@ input[type="number"]::-webkit-inner-spin-button {
         flex: 1 1 100%;
     }
 }
+
+/* ===== 设置入口与版本 / 更新 ===== */
+.settings-btn {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    z-index: 40;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #e5e7eb;
+    background: #fff;
+    color: #6b7280;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+    transition: color .15s, border-color .15s;
+}
+.settings-btn:hover { color: #111827; border-color: #d1d5db; }
+.settings-btn.has-update { color: #0f6e56; border-color: #0f6e56; }
+.settings-btn.has-update::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #e11d48;
+    border: 2px solid #fff;
+}
+
+.update-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 0 auto 22px;
+    padding: 8px 16px;
+    max-width: 480px;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    background: #f0fdf4;
+    color: #14532d;
+    font-size: 13px;
+}
+.update-banner-btn {
+    border: 1px solid #0f6e56;
+    background: #fff;
+    color: #0f6e56;
+    border-radius: 8px;
+    padding: 3px 12px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.update-banner-btn:hover { background: #0f6e56; color: #fff; }
+
+.version-line {
+    font-size: 12px;
+    color: #9ca3af;
+    margin: 0 0 10px;
+}
+
+.settings-version-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.settings-update {
+    border-top: 1px dashed #e5e7eb;
+    padding-top: 12px;
+    margin-top: 4px;
+    font-size: 13px;
+}
+.update-headline { margin: 0 0 8px; }
+.update-notes {
+    max-height: 180px;
+    overflow: auto;
+    background: #f7f7f8;
+    border: 1px solid #e6e6e6;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0 0 10px;
+    font-family: inherit;
+}
+.modal-content--settings { overflow-x: hidden; }

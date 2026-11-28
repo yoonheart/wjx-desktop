@@ -91,3 +91,20 @@ def test_repeated_ip_is_billed_once(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(pool.refresh())
     assert pool.size == 1
     assert pool.fetched_total == first == 1, pool.fetched_total
+
+
+def test_auth_exit_builds_valid_proxy_url() -> None:
+    """账密出口要拼成 http://user:pass@host:port。
+
+    回归：以前把 @ 前后接反，拼成 http://host:port@user:pass，
+    httpx 会把密码当端口号抛 InvalidURL —— 账密模式一次都连不出去。
+    """
+    from wjxdesk.protocol.transport import HttpTransport
+
+    transport = HttpTransport(ExitPool(link=""))
+    client = transport._client_for("yoonheart:secret@1.2.3.4:8080")   # 不能抛异常
+    assert client is not None
+    assert list(transport._clients) == ["1.2.3.4:8080"], "缓存键应只保留地址"
+    # 白名单出口（无 @）走同一个键，不会重复建连
+    assert transport._client_for("1.2.3.4:8080") is client
+    asyncio.run(transport.aclose())

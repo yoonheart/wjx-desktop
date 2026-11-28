@@ -59,6 +59,27 @@ def _ensure_std_streams() -> None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
 
 
+def _raise_existing(port: int) -> bool:
+    """请已运行的实例把窗口带到前台。返回 True 表示已唤起，本进程直接退出。"""
+    import json as _json
+    import urllib.request as _request
+
+    try:
+        request = _request.Request(
+            f"http://127.0.0.1:{port}/api/desktop/raise",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with _request.urlopen(request, timeout=3.0) as response:
+            payload = _json.loads(response.read().decode("utf-8"))
+        data = payload.get("data") or {}
+        return bool(payload.get("code") == 1 and data.get("raised"))
+    except Exception:
+        # 旧版本实例没有该接口，或端口被无关程序占用：唤起失败
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     _ensure_std_streams()
 
@@ -82,7 +103,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if port_in_use(args.port):
-        # 已经被上一个实例占用时，换一个端口照常启动，不要静默退出
+        # 先试试唤起已有实例：单实例体验，双击第二次只把旧窗口带到前台
+        if _raise_existing(args.port):
+            print("已唤起正在运行的问卷星助手窗口。")
+            return 0
+        # 唤起失败（旧版本实例没有该接口，或窗口未就绪）→ 退回旧行为：换端口照常启动
         picked = None
         for candidate in range(args.port + 1, args.port + 21):
             if not port_in_use(candidate):

@@ -145,6 +145,31 @@ def pick_single(
     return ItemAnswer(number=item.number, picks=(index,), free_text=free)
 
 
+def _compensated_rates(
+    targets: list[float], fallback_weights: list[float]
+) -> list[float]:
+    """反解补偿：预先调低掷骰率，抵消「最少选」兜底带来的抬高。
+
+    固定点关系：appearance_i = r_i + P0(r) · fallback_i，其中 P0(r) 是
+    「所有选项都没掷中」的概率、fallback_i 是兜底抽中 i 的概率（归一化权重）。
+    迭代 r_i ← t_i − P0(r) · fallback_i 直到收敛；仅在概率总和 > 100 时启用。
+    """
+    rates = list(targets)
+    for _ in range(30):
+        p0 = 1.0
+        for rate in rates:
+            p0 *= 1.0 - max(0.0, min(1.0, rate))
+        new = [
+            max(0.0, min(1.0, t - p0 * f))
+            for t, f in zip(targets, fallback_weights)
+        ]
+        shift = max(abs(a - b) for a, b in zip(new, rates))
+        rates = new
+        if shift < 1e-6:
+            break
+    return rates
+
+
 def pick_multi(
     item: Item,
     rule: ItemRule,
@@ -153,19 +178,31 @@ def pick_multi(
     pools: UniquePool | None = None,
     unit: int = 0,
 ) -> ItemAnswer:
-    """逐项伯努利 + 数量区间约束。
+    """逐项独立掷骰 + 数量区间约束。双轨语义：
 
-    期望命中数由区间中点决定，避免「全选」或「只选一个」的极端答案。
+    - 概率总和 = 100（±0.01）：经典多选逻辑——归一化分布 × 最少/最多选中点，
+      单选项封顶 90%（与历史版本行为一致，一键随机默认走这条）；
+    - 总和 > 100：字面出现率——填 22 就是约 22% 的问卷含该选项，
+      并做反解补偿抵消「最少选」兜底的抬高（补偿后阈值可低至 100 出头）；
+    - 总和 < 100：字面语义在「每份至少选 1 个」约束下数学上不可行，
+      按占比归一化处理（与经典逻辑一致）；
+    - 未配置概率：均匀权重 × 选中数中点。
     """
     probs = base_probabilities(item, rule)
     low, high = item.choice_bounds()
-    target = (low + high) / 2.0
-    # probs 已归一化（和为 1），乘 target 后期望命中数正好等于 target
-    picks = [
-        i + 1
-        for i, p in enumerate(probs)
-        if rng.random() < min(0.9, p * target)
-    ]
+
+    explicit = [float(w) for w in rule.weight_list()]
+    total = sum(explicit) if explicit else 0.0
+    if explicit and total > 100.0 + 0.01:
+        n = item.option_count
+        padded = (explicit + [0.0] * n)[:n]
+        targets = [max(0.0, min(100.0, value)) / 100.0 for value in padded]
+        rates = _compensated_rates(targets, probs)
+    else:
+        target = (low + high) / 2.0
+        rates = [min(0.9, p * target) for p in probs]
+
+    picks = [i + 1 for i, rate in enumerate(rates) if rng.random() < rate]
     if not picks:
         picks = [pick_weighted(probs, rng) + 1]
     while len(picks) < low:

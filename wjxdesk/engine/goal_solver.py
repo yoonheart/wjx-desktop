@@ -46,8 +46,8 @@ class GoalReport:
     achieved: bool = False
     alpha_by_construct: tuple[tuple[str, float], ...] = ()
     model_summary: str = ""
-    # (自变量, 调节变量, 交互系数, p 值)
-    interaction: tuple[int, int, float, float] | None = None
+    # 每条调节路径一个 (自变量, 调节变量, 交互系数, p 值)
+    interaction: tuple[tuple[int, int, float, float], ...] = ()
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
@@ -59,16 +59,15 @@ class GoalReport:
             "attempts": self.attempts,
             "alpha_by_construct": [[name, value] for name, value in self.alpha_by_construct],
             "model": self.model_summary,
-            "interaction": (
+            "interaction": [
                 {
-                    "focal": self.interaction[0],
-                    "moderator": self.interaction[1],
-                    "beta": round(self.interaction[2], 3),
-                    "p": round(self.interaction[3], 4),
+                    "focal": it[0],
+                    "moderator": it[1],
+                    "beta": round(it[2], 3),
+                    "p": round(it[3], 4),
                 }
-                if self.interaction
-                else None
-            ),
+                for it in self.interaction
+            ],
             "predictors": [p.to_dict() for p in self.predictors],
             "notes": list(self.notes),
         }
@@ -206,8 +205,8 @@ class GoalSolver:
             <= self.goal.alpha_target + ALPHA_TOLERANCE_HIGH
         )
         interaction_ok = True
-        if model.moderation and result.interaction is not None:
-            interaction_ok = result.interaction[3] < 0.05
+        if model.moderation and result.interaction:
+            interaction_ok = all(it[3] < 0.05 for it in result.interaction)
         achieved = bool(
             alpha_ok
             and kmo_ok
@@ -228,10 +227,14 @@ class GoalSolver:
             notes.append(f"α={result.alpha:.2f} 偏离目标 {self.goal.alpha_target:.2f}")
         if result.kmo and not kmo_ok:
             notes.append(f"KMO={result.kmo:.2f} 低于目标 {self.goal.kmo_target:.2f}")
-        if model.moderation and result.interaction is not None and not interaction_ok:
+        if model.moderation and result.interaction and not interaction_ok:
+            bad = "；".join(
+                f"{it[0]}*{it[1]}（β={it[2]:.3f}, p={it[3]:.3f}）"
+                for it in result.interaction
+                if it[3] >= 0.05
+            )
             notes.append(
-                f"调节交互不显著（β={result.interaction[2]:.3f}, p={result.interaction[3]:.3f}），"
-                "可提高 # 调节 里的效应量或增加份数"
+                f"调节交互不显著：{bad}，可提高 # 调节 里对应路径的效应量或增加份数"
             )
         if self.goal.wants_conclusion and result.significant < need:
             notes.append(
