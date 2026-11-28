@@ -57,9 +57,14 @@
     }
 
     function showBanner(data) {
-        // 用户对这个版本点过「不再提示」就别再打扰
+        // 有新版本就一直给设置按钮点红点（「不再提示」只关横幅，不关红点）
+        const gear = $id('settingsBtn');
+        if (gear) gear.classList.add('has-update');
+
+        // 用户对这个版本点过「不再提示」就不再弹横幅
         if (data && data.latest && readSkip() === String(data.latest)) {
-            hideBanner();
+            const bannerOnly = $id('updateBanner');
+            if (bannerOnly) bannerOnly.classList.add('is-hidden');
             return;
         }
         const banner = $id('updateBanner');
@@ -67,8 +72,6 @@
             $id('updateBannerVersion').textContent = data.latest || '';
             banner.classList.remove('is-hidden');
         }
-        const gear = $id('settingsBtn');
-        if (gear) gear.classList.add('has-update');
     }
 
     function hideBanner() {
@@ -88,6 +91,7 @@
     }
 
     function renderUpdateBox(data) {
+        $id('settingsModal').classList.add('has-new-version');
         $id('updatePanel').classList.remove('is-hidden');
         $id('updateUpToDate').classList.add('is-hidden');
         $id('latestVersion').textContent = data.latest || '';
@@ -101,6 +105,7 @@
     }
 
     function renderUpToDate() {
+        $id('settingsModal').classList.remove('has-new-version');
         $id('updateUpToDate').classList.remove('is-hidden');
         $id('updatePanel').classList.add('is-hidden');
     }
@@ -190,7 +195,8 @@
         if (skipBtn) {
             skipBtn.addEventListener('click', function () {
                 writeSkip($id('updateBannerVersion').textContent || '');
-                hideBanner();
+                const banner = $id('updateBanner');
+                if (banner) banner.classList.add('is-hidden');
             });
         }
         const bannerBtn = $id('updateBannerBtn');

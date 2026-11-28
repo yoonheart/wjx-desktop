@@ -2500,6 +2500,10 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* 公告正文：只在框内纵向滚动，横向一律不滚（长英文/链接自动断行） */
 .update-notes-wrap {
+    /* 占满 head 与按钮之间的剩余空间：有新版时公告区一直延伸到按钮上方 */
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 240px;
     border: 1px solid var(--line);
     border-radius: var(--r-2);
     background: #fcfcfd;
@@ -2508,7 +2512,9 @@ input[type="number"]::-webkit-inner-spin-button {
 .update-notes {
     margin: 0;
     padding: 12px 14px;
-    height: 264px;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 240px;
     overflow-y: auto;
     overflow-x: hidden;
     font-family: inherit;
@@ -2533,13 +2539,6 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .update-actions .btn { min-height: 36px; padding: 0 16px; font-size: 13px; }
 
-.update-hint {
-    margin: 8px 0 0;
-    font-size: 11.5px;
-    color: var(--ink-3);
-    line-height: 1.6;
-}
-
 /* 弹窗内任何情况都不出现横向滚动条 */
 .modal-body { overflow-x: hidden; }
 .modal-content--settings {
@@ -2555,5 +2554,7 @@ input[type="number"]::-webkit-inner-spin-button {
     max-height: none;
     overflow-y: hidden;
 }
+/* 有新版本时给弹窗一个稳定的高度，公告区才能撑到按钮上方 */
+.modal-content--settings.has-new-version .modal-body { min-height: 468px; }
 .modal-content--settings .modal-body { min-width: 0; }
 
