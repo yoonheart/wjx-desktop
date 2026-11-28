@@ -27,6 +27,7 @@
                 <i class="fa fa-arrow-circle-up" aria-hidden="true"></i>
                 <span>新版本 <strong>v<span id="updateBannerVersion"></span></strong> 可用</span>
                 <button type="button" id="updateBannerBtn" class="update-banner-btn">查看</button>
+                <button type="button" id="updateBannerSkip" class="update-banner-skip">不再提示</button>
             </div>
 
             <form class="hero-form reveal reveal-2" onsubmit="return false;">
@@ -122,15 +123,27 @@
                 <button type="button" class="btn btn-sm" id="checkUpdateBtn">检查更新</button>
             </div>
             <div id="updatePanel" class="settings-update is-hidden">
-                <p class="update-headline">发现新版本 <strong>v<span id="latestVersion"></span></strong></p>
-                <pre id="updateNotes" class="update-notes"></pre>
-                <button type="button" class="btn btn-primary" id="updateNowBtn">立即更新</button>
-                <div id="updateProgress" class="driver-track is-hidden" style="margin-top:10px">
-                    <div id="updateBar" class="driver-fill" role="progressbar"
-                         aria-valuemin="0" aria-valuemax="100"></div>
+                <div class="update-head">
+                    <span class="update-chip">v<span id="latestVersion"></span></span>
+                    <span class="update-head-text">有新版本可用</span>
+                    <a class="update-link" id="updateHtmlLink" href="#" target="_blank" rel="noreferrer">查看公告</a>
                 </div>
-                <div style="font-size:12px;color:#9ca3af;margin-top:4px">
-                    下载进度 <span id="updatePercent">0</span>%
+                <div class="update-notes-wrap">
+                    <pre id="updateNotes" class="update-notes"></pre>
+                </div>
+                <div class="update-actions">
+                    <button type="button" class="btn btn-primary" id="updateNowBtn">立即更新</button>
+                    <button type="button" class="btn" id="updateLaterBtn">稍后再说</button>
+                </div>
+                <div id="updateProgress" class="update-progress is-hidden">
+                    <div class="update-track">
+                        <div id="updateBar" class="update-fill" role="progressbar"
+                             aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <div class="update-progress-text">
+                        <span><span id="updatePercent">0</span>%</span>
+                        <span id="updateBytes">0 KB / 0 KB</span>
+                    </div>
                 </div>
             </div>
             <div id="updateDone" class="settings-update is-hidden">

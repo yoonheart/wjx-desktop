@@ -10,6 +10,8 @@
     'use strict';
 
     const CACHE_KEY = 'wjx_update_cache';
+    // 「不再提示」：记住用户跳过的版本号，同一个版本不再弹横幅/红点
+    const SKIP_KEY = 'wjx_update_skip';
     let currentDownloadUrl = '';
     let downloadTimer = null;
 
@@ -42,7 +44,34 @@
         try { localStorage.removeItem(CACHE_KEY); } catch (e) { /* 忽略 */ }
     }
 
+    function readSkip() {
+        try {
+            return localStorage.getItem(SKIP_KEY) || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function writeSkip(version) {
+        try {
+            localStorage.setItem(SKIP_KEY, String(version || ''));
+        } catch (e) { /* 忽略 */ }
+    }
+
+    function fmtBytes(size) {
+        const value = Number(size) || 0;
+        if (value >= 1024 * 1024) {
+            return (value / 1024 / 1024).toFixed(1) + ' MB';
+        }
+        return Math.max(0, Math.round(value / 1024)) + ' KB';
+    }
+
     function showBanner(data) {
+        // 用户对这个版本点过「不再提示」就别再打扰
+        if (data && data.latest && readSkip() === String(data.latest)) {
+            hideBanner();
+            return;
+        }
         const banner = $id('updateBanner');
         if (banner) {
             $id('updateBannerVersion').textContent = data.latest || '';
@@ -75,6 +104,16 @@
         $id('updateProgress').classList.add('is-hidden');
         $id('latestVersion').textContent = data.latest || '';
         $id('updateNotes').textContent = (data.notes || '').trim() || '（本次更新没有说明）';
+        const link = $id('updateHtmlLink');
+        if (link) {
+            const url = data.html_url || '';
+            link.href = url || '#';
+            link.style.display = url ? '' : 'none';
+        }
+        $id('updateBar').style.width = '0%';
+        $id('updatePercent').textContent = '0';
+        $id('updateBytes').textContent = '0 KB / 0 KB';
+        $id('updateProgress').classList.add('is-hidden');
         const btn = $id('updateNowBtn');
         btn.classList.remove('is-hidden');
         btn.disabled = !data.download_url;
@@ -138,6 +177,8 @@
                     : 0;
                 $id('updateBar').style.width = pct + '%';
                 $id('updatePercent').textContent = pct;
+                $id('updateBytes').textContent =
+                    fmtBytes(st.received) + ' / ' + fmtBytes(st.total);
                 if (st.state === 'done') {
                     clearInterval(downloadTimer);
                     downloadTimer = null;
@@ -152,7 +193,8 @@
                     $id('updateProgress').classList.add('is-hidden');
                     $id('updateNowBtn').disabled = false;
                     $id('updateNowBtn').textContent = '重试下载';
-                    showAlert('下载失败：' + (st.error || '未知错误'), 'error');
+                    showAlert('下载失败：' + (st.error || '未知错误')
+                        + '。可点右上角「查看公告」用浏览器下载。', 'error');
                 }
             } catch (e) { /* 单次轮询失败继续下一次 */ }
         }, 500);
@@ -211,6 +253,19 @@
             }
         });
         $id('updateNowBtn').addEventListener('click', startDownload);
+        const laterBtn = $id('updateLaterBtn');
+        if (laterBtn) {
+            laterBtn.addEventListener('click', function () {
+                $id('updatePanel').classList.add('is-hidden');
+            });
+        }
+        const skipBtn = $id('updateBannerSkip');
+        if (skipBtn) {
+            skipBtn.addEventListener('click', function () {
+                writeSkip($id('updateBannerVersion').textContent || '');
+                hideBanner();
+            });
+        }
         $id('applyUpdateBtn').addEventListener('click', applyUpdate);
         const bannerBtn = $id('updateBannerBtn');
         if (bannerBtn) {

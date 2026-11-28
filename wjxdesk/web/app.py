@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -484,16 +485,22 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
 
     update_state: dict[str, Any] = {
         "state": "idle", "received": 0, "total": 0, "path": "", "error": "",
+        "started_at": 0.0,
     }
+    # 正在跑的下载线程：判断「卡住的旧任务」还是「真的在下载」靠它
+    update_threads: list[threading.Thread] = []
 
     def _update_worker(url: str, target: Path) -> None:
         import httpx as _httpx
 
         try:
             with _httpx.Client(
-                timeout=None, follow_redirects=True,
+                # 必须给超时：以前是 None，遇到代理卡住会永远停在 0% 且不报错
+                timeout=_httpx.Timeout(connect=20.0, read=60.0, write=60.0, pool=20.0),
+                follow_redirects=True,
                 headers={"User-Agent": "wjx-desktop-updater"},
                 verify=_update_ssl_context(),
+                proxy=_system_proxy(),
             ) as client:
                 with client.stream("GET", url) as response:
                     response.raise_for_status()
@@ -518,7 +525,9 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
         import httpx as _httpx
 
         try:
-            async with _httpx.AsyncClient(timeout=10.0, verify=_update_ssl_context()) as client:
+            async with _httpx.AsyncClient(
+                timeout=15.0, verify=_update_ssl_context(), proxy=_system_proxy()
+            ) as client:
                 response = await client.get(UPDATE_REPO_API, headers={
                     "Accept": "application/vnd.github+json",
                     "User-Agent": "wjx-desktop-updater",
@@ -552,13 +561,25 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
         prefix = "https://github.com/yoonheart/wjx-desktop/releases/download/"
         if not url.startswith(prefix):
             return JSONResponse(err("更新包地址不合法"))
-        if update_state.get("state") == "downloading":
+        alive = any(item.is_alive() for item in update_threads)
+        started_at = float(update_state.get("started_at") or 0.0)
+        # 只有「线程还活着且没超时」才算正在下载；否则视为上次卡死的残留，重新开始
+        if update_state.get("state") == "downloading" and alive and (time.time() - started_at < 900):
             return ok({"state": "downloading", "received": update_state["received"],
                        "total": update_state["total"]})
         target_dir = data_dir() / "update"
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / "wjx-desktop-update.zip"
-        threading.Thread(target=_update_worker, args=(url, target), daemon=True).start()
+        if target.exists():
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        update_state.update(state="downloading", received=0, total=0, path="", error="",
+                            started_at=time.time())
+        thread = threading.Thread(target=_update_worker, args=(url, target), daemon=True)
+        update_threads.append(thread)
+        thread.start()
         return ok({"state": "downloading"})
 
     @app.get("/api/update/progress")
@@ -593,6 +614,38 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
         return ok({"restarting": True})
 
     return app
+
+
+def _system_proxy() -> str | None:
+    """读 Windows 系统代理（Clash / v2rayN 的「系统代理」模式）。
+
+    httpx 只看 HTTP_PROXY/HTTPS_PROXY 环境变量，双击启动的程序里通常没有，
+    于是「开了梯子、浏览器能下、程序却卡死」。这里把注册表里的系统代理读出来，
+    有就用它，没有就直连。
+    """
+    if sys.platform != "win32":
+        return os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY") or None
+    try:
+        import winreg
+
+        path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
+            if not int(enabled or 0):
+                return None
+            server, _ = winreg.QueryValueEx(key, "ProxyServer")
+        text = str(server or "").strip()
+        if not text:
+            return None
+        # "host:port" 或 "http=host:port;https=host:port"
+        if "=" in text:
+            parts = dict(item.split("=", 1) for item in text.split(";") if "=" in item)
+            text = parts.get("https") or parts.get("http") or ""
+        if not text:
+            return None
+        return text if "://" in text else "http://" + text
+    except Exception:
+        return None
 
 
 def _update_ssl_context() -> "ssl.SSLContext":

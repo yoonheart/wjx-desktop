@@ -2397,26 +2397,39 @@ input[type="number"]::-webkit-inner-spin-button {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     margin: 0 auto 22px;
-    padding: 8px 16px;
-    max-width: 480px;
+    padding: 7px 10px 7px 14px;
+    max-width: 520px;
     border: 1px solid #bbf7d0;
-    border-radius: 10px;
+    border-radius: 999px;
     background: #f0fdf4;
     color: #14532d;
     font-size: 13px;
 }
+.update-banner > i { color: #0f6e56; }
 .update-banner-btn {
     border: 1px solid #0f6e56;
     background: #fff;
     color: #0f6e56;
-    border-radius: 8px;
+    border-radius: 999px;
     padding: 3px 12px;
-    font-size: 13px;
+    font-size: 12.5px;
     cursor: pointer;
+    transition: background .15s ease, color .15s ease;
 }
 .update-banner-btn:hover { background: #0f6e56; color: #fff; }
+/* 「不再提示」：无边框弱化，避免和「查看」抢视线 */
+.update-banner-skip {
+    border: none;
+    background: transparent;
+    color: #4b7f66;
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+.update-banner-skip:hover { color: #14532d; text-decoration: underline; }
 
 .version-line {
     font-size: 12px;
@@ -2424,32 +2437,121 @@ input[type="number"]::-webkit-inner-spin-button {
     margin: 0 0 10px;
 }
 
+/* ---- 设置弹窗 ---- */
 .settings-version-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 14px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: #fbfbfc;
+    font-size: 13px;
+    color: var(--ink-2);
 }
+.settings-version-row strong {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 8px;
+    margin-left: 6px;
+}
+
 .settings-update {
-    border-top: 1px dashed #e5e7eb;
-    padding-top: 12px;
-    margin-top: 4px;
+    border-top: 1px dashed var(--line);
+    padding-top: 14px;
+    margin-top: 2px;
     font-size: 13px;
 }
-.update-headline { margin: 0 0 8px; }
-.update-notes {
-    max-height: 180px;
-    overflow: auto;
-    background: #f7f7f8;
-    border: 1px solid #e6e6e6;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 12px;
-    line-height: 1.7;
-    white-space: pre-wrap;
-    word-break: break-word;
-    margin: 0 0 10px;
-    font-family: inherit;
+
+.update-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
 }
+.update-chip {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #0f6e56;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    border-radius: 6px;
+    padding: 2px 8px;
+}
+.update-head-text { font-size: 13px; color: var(--ink-2); }
+.update-link {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ink-3);
+    text-decoration: none;
+}
+.update-link:hover { color: var(--ink); text-decoration: underline; }
+
+/* 公告正文：只在框内纵向滚动，横向一律不滚（长英文/链接自动断行） */
+.update-notes-wrap {
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: #fcfcfd;
+    overflow: hidden;
+}
+.update-notes {
+    margin: 0;
+    padding: 12px 14px;
+    max-height: 208px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: #3f3f46;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    scrollbar-width: thin;
+}
+.update-notes::-webkit-scrollbar { width: 8px; height: 0; }
+.update-notes::-webkit-scrollbar-thumb { background: #d9d9de; border-radius: 999px; }
+.update-notes::-webkit-scrollbar-track { background: transparent; }
+
+.update-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.update-actions .btn { min-height: 36px; padding: 0 16px; font-size: 13px; }
+
+.update-progress { margin-top: 12px; }
+.update-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #eef0f2;
+    overflow: hidden;
+}
+.update-fill {
+    height: 100%;
+    width: 0;
+    background: var(--ink);
+    transition: width .2s ease;
+}
+.update-progress-text {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 弹窗内任何情况都不出现横向滚动条 */
+.modal-body { overflow-x: hidden; }
 .modal-content--settings { overflow-x: hidden; }
+.modal-content--settings .modal-body { min-width: 0; }
+
