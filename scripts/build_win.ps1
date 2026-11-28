@@ -47,7 +47,10 @@ Copy-Item 'dist\问卷星助手' 'release\' -Recurse -Force
 $version = (& $py -c "from wjxdesk.version import VERSION; print(VERSION)").Trim()
 $zip = "release\问卷星助手_v$version`_win64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path 'release\问卷星助手', 'release\使用说明.txt' -DestinationPath $zip -CompressionLevel Optimal
+# 说明文件是可选的：存在就打进去，不存在也不该让整次打包失败
+$items = @('release\问卷星助手')
+if (Test-Path 'release\使用说明.txt') { $items += 'release\使用说明.txt' }
+Compress-Archive -Path $items -DestinationPath $zip -CompressionLevel Optimal
 
 $size = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 Write-Host ''
