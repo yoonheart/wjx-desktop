@@ -177,8 +177,9 @@
                     : 0;
                 $id('updateBar').style.width = pct + '%';
                 $id('updatePercent').textContent = pct;
-                $id('updateBytes').textContent =
-                    fmtBytes(st.received) + ' / ' + fmtBytes(st.total);
+                const via = st.attempt > 1 ? ('第 ' + st.attempt + ' 次尝试 · ' + (st.via || '')) : '';
+                $id('updateBytes').textContent = (via ? via + ' · ' : '')
+                    + fmtBytes(st.received) + ' / ' + fmtBytes(st.total);
                 if (st.state === 'done') {
                     clearInterval(downloadTimer);
                     downloadTimer = null;
@@ -253,6 +254,29 @@
             }
         });
         $id('updateNowBtn').addEventListener('click', startDownload);
+        const browserBtn = $id('updateBrowserBtn');
+        if (browserBtn) {
+            browserBtn.addEventListener('click', async function () {
+                const target = currentDownloadUrl || $id('updateHtmlLink').href;
+                if (!target || target === '#') {
+                    showAlert('暂无可下载的地址', 'error');
+                    return;
+                }
+                try {
+                    const response = await fetch('/api/update/open', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url: target })
+                    });
+                    const body = await response.json();
+                    if (!body || body.code !== 1) {
+                        throw new Error((body && body.msg) || '打开失败');
+                    }
+                } catch (e) {
+                    showAlert('打开浏览器失败：' + e.message, 'error');
+                }
+            });
+        }
         const laterBtn = $id('updateLaterBtn');
         if (laterBtn) {
             laterBtn.addEventListener('click', function () {

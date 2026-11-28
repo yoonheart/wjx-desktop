@@ -490,31 +490,74 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
     # 正在跑的下载线程：判断「卡住的旧任务」还是「真的在下载」靠它
     update_threads: list[threading.Thread] = []
 
-    def _update_worker(url: str, target: Path) -> None:
+    def _friendly_error(exc: Exception) -> str:
+        """把 httpx 那一长串 URL 报错压成一句人话。"""
         import httpx as _httpx
 
-        try:
-            with _httpx.Client(
-                # 必须给超时：以前是 None，遇到代理卡住会永远停在 0% 且不报错
-                timeout=_httpx.Timeout(connect=20.0, read=60.0, write=60.0, pool=20.0),
-                follow_redirects=True,
-                headers={"User-Agent": "wjx-desktop-updater"},
-                verify=_update_ssl_context(),
-                proxy=_system_proxy(),
-            ) as client:
-                with client.stream("GET", url) as response:
-                    response.raise_for_status()
-                    total = int(response.headers.get("content-length") or 0)
-                    update_state.update(state="downloading", received=0, total=total, error="")
-                    done = 0
-                    with open(target, "wb") as fh:
-                        for chunk in response.iter_bytes(65536):
-                            fh.write(chunk)
-                            done += len(chunk)
-                            update_state["received"] = done
-            update_state.update(state="done", received=done, total=max(total, done), path=str(target))
-        except Exception as exc:
-            update_state.update(state="error", error=str(exc))
+        if isinstance(exc, _httpx.HTTPStatusError):
+            code = exc.response.status_code if exc.response is not None else 0
+            if code in (502, 503, 504):
+                return f"下载源返回 {code}（代理节点连不到 GitHub 的下载服务器，换节点或用浏览器下载）"
+            return f"下载源返回 {code}"
+        if isinstance(exc, _httpx.TimeoutException):
+            return "连接超时（代理没响应，或直连被拦截）"
+        if isinstance(exc, _httpx.ConnectError):
+            return "连接失败（网络被拦截或代理不可用）"
+        text = str(exc)
+        return text.split(" for url")[0][:120] or type(exc).__name__
+
+    def _download_once(url: str, target: Path, *, use_proxy: bool) -> int:
+        """下载一次。返回字节数；失败抛异常。"""
+        import httpx as _httpx
+
+        options: dict[str, Any] = (
+            {"proxy": _system_proxy()} if use_proxy else {"proxy": None, "trust_env": False}
+        )
+        done = 0
+        with _httpx.Client(
+            # 必须给超时：以前是 None，遇到代理卡住会永远停在 0% 且不报错
+            timeout=_httpx.Timeout(connect=20.0, read=60.0, write=60.0, pool=20.0),
+            follow_redirects=True,
+            headers={"User-Agent": "wjx-desktop-updater", "Accept": "*/*"},
+            verify=_update_ssl_context(),
+            **options,
+        ) as client:
+            with client.stream("GET", url) as response:
+                response.raise_for_status()
+                total = int(response.headers.get("content-length") or 0)
+                update_state.update(state="downloading", received=0, total=total, error="")
+                with open(target, "wb") as fh:
+                    for chunk in response.iter_bytes(65536):
+                        fh.write(chunk)
+                        done += len(chunk)
+                        update_state["received"] = done
+        return done
+
+    def _update_worker(url: str, target: Path) -> None:
+        """下载更新包。
+
+        GitHub 的 release 资源在 release-assets.githubusercontent.com，
+        走代理时经常被节点回 502（这是代理侧的错，不是地址错）。
+        所以交替试「走系统代理」和「直连」，给 4 次机会；
+        只要有一条链路通就能下完。
+        """
+        import time as _time
+
+        last_error = ""
+        for attempt in range(4):
+            use_proxy = attempt % 2 == 0          # 0/2 走代理，1/3 直连
+            update_state.update(attempt=attempt + 1, via="代理" if use_proxy else "直连")
+            try:
+                done = _download_once(url, target, use_proxy=use_proxy)
+                update_state.update(state="done", received=done, total=max(done, 0),
+                                    path=str(target), error="")
+                return
+            except Exception as exc:
+                last_error = _friendly_error(exc)
+                update_state.update(error=last_error, received=0)
+                if attempt < 3:
+                    _time.sleep(1.5 * (attempt + 1))
+        update_state.update(state="error", error=last_error)
 
     @app.get("/api/update/version")
     async def update_version() -> Any:
@@ -589,7 +632,29 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
             "received": update_state.get("received"),
             "total": update_state.get("total"),
             "error": update_state.get("error"),
+            "attempt": update_state.get("attempt", 0),
+            "via": update_state.get("via", ""),
         })
+
+    @app.post("/api/update/open")
+    async def update_open_browser(request: Request) -> Any:
+        """用系统浏览器打开下载页。
+
+        程序内的下载走的是「程序自己的代理设置」，浏览器走的是系统网络；
+        当代理节点对 release CDN 回 502 时，这条路通常还是通的。
+        """
+        import webbrowser
+
+        body = await request.json()
+        url = str(body.get("url") or "")
+        prefix = "https://github.com/yoonheart/wjx-desktop/"
+        if not url.startswith(prefix):
+            return JSONResponse(err("地址不合法"))
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            return JSONResponse(err(f"打开浏览器失败：{exc}"))
+        return ok({"opened": url})
 
     @app.post("/api/update/apply")
     async def update_apply() -> Any:
