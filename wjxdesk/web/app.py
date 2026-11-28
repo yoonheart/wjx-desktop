@@ -579,7 +579,30 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
                 return JSONResponse(err(f"GitHub 返回 HTTP {response.status_code}"))
             payload = response.json()
         except Exception as exc:
-            return JSONResponse(err(f"检查更新失败：{exc}"))
+            payload = {"__error": str(exc)}
+
+        if not isinstance(payload, dict) or "__error" in payload or not payload.get("tag_name"):
+            # 兜底：直接访问 releases/latest 让它重定向到 /tag/vX.Y.Z，
+            # 这条路只走 github.com（不走下载 CDN），国内通常能通，也不传送可执行文件。
+            try:
+                async with _httpx.AsyncClient(
+                    timeout=15.0, verify=_update_ssl_context(), proxy=_system_proxy(),
+                    follow_redirects=True,
+                ) as client:
+                    fallback = await client.get(
+                        "https://github.com/yoonheart/wjx-desktop/releases/latest",
+                        headers={"User-Agent": "wjx-desktop-updater"},
+                    )
+                tag = ""
+                for part in str(fallback.url).split("/"):
+                    if part.startswith("v") and part[1:2].isdigit():
+                        tag = part
+                if not tag:
+                    message = (payload or {}).get("__error", "GitHub 未返回版本号")
+                    return JSONResponse(err(f"检查更新失败：{message}"))
+                payload = {"tag_name": tag, "body": "", "html_url": str(fallback.url), "assets": []}
+            except Exception as exc:
+                return JSONResponse(err(f"检查更新失败：{exc}"))
 
         latest = str(payload.get("tag_name") or "").lstrip("vV").strip()
         download_url = ""
@@ -647,8 +670,11 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
 
         body = await request.json()
         url = str(body.get("url") or "")
-        prefix = "https://github.com/yoonheart/wjx-desktop/"
-        if not url.startswith(prefix):
+        allowed = (
+            "https://github.com/yoonheart/wjx-desktop/",
+            "https://pan.baidu.com/",
+        )
+        if not url.startswith(allowed):
             return JSONResponse(err("地址不合法"))
         try:
             webbrowser.open(url)

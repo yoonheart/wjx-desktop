@@ -85,7 +85,6 @@
             </div>
 
             <div class="hero-foot reveal reveal-4">
-                <p class="version-line">当前版本 <span id="homeVersion">…</span></p>
                 <p class="disclaimer-free">本工具为免费工具</p>
                 <p class="disclaimer">
                     本工具仅用于技术研究和学习，不得用于任何非法用途或商业活动。
@@ -132,27 +131,10 @@
                     <pre id="updateNotes" class="update-notes"></pre>
                 </div>
                 <div class="update-actions">
-                    <button type="button" class="btn btn-primary" id="updateNowBtn">立即更新</button>
-                    <button type="button" class="btn" id="updateBrowserBtn">用浏览器下载</button>
+                    <button type="button" class="btn btn-primary" id="updatePanBtn">百度网盘下载</button>
                     <button type="button" class="btn" id="updateLaterBtn">稍后再说</button>
                 </div>
-                <div id="updateProgress" class="update-progress is-hidden">
-                    <div class="update-track">
-                        <div id="updateBar" class="update-fill" role="progressbar"
-                             aria-valuemin="0" aria-valuemax="100"></div>
-                    </div>
-                    <div class="update-progress-text">
-                        <span><span id="updatePercent">0</span>%</span>
-                        <span id="updateBytes">0 KB / 0 KB</span>
-                    </div>
-                </div>
-            </div>
-            <div id="updateDone" class="settings-update is-hidden">
-                <p>更新包下载完成。</p>
-                <button type="button" class="btn btn-primary" id="applyUpdateBtn">重启并应用更新</button>
-                <p style="font-size:12px;color:#9ca3af;margin-top:8px">
-                    程序会自动退出并由更新器替换文件，完成后自动重新打开。
-                </p>
+                <p class="update-hint">网盘提取码 uaja · 下载后解压，覆盖原程序目录即可</p>
             </div>
             <div id="updateUpToDate" class="settings-update is-hidden">
                 <p style="margin:0">当前已是最新版本。</p>

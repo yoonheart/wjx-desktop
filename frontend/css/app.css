@@ -2464,6 +2464,10 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .settings-update {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
     border-top: 1px dashed var(--line);
     padding-top: 14px;
     margin-top: 2px;
@@ -2504,7 +2508,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .update-notes {
     margin: 0;
     padding: 12px 14px;
-    max-height: 208px;
+    height: 264px;
     overflow-y: auto;
     overflow-x: hidden;
     font-family: inherit;
@@ -2524,34 +2528,32 @@ input[type="number"]::-webkit-inner-spin-button {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: auto;
+    padding-top: 14px;
 }
 .update-actions .btn { min-height: 36px; padding: 0 16px; font-size: 13px; }
 
-.update-progress { margin-top: 12px; }
-.update-track {
-    height: 6px;
-    border-radius: 999px;
-    background: #eef0f2;
-    overflow: hidden;
-}
-.update-fill {
-    height: 100%;
-    width: 0;
-    background: var(--ink);
-    transition: width .2s ease;
-}
-.update-progress-text {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 6px;
+.update-hint {
+    margin: 8px 0 0;
     font-size: 11.5px;
     color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
 }
 
 /* 弹窗内任何情况都不出现横向滚动条 */
 .modal-body { overflow-x: hidden; }
-.modal-content--settings { overflow-x: hidden; }
+.modal-content--settings {
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: 82vh;
+}
+.modal-content--settings .modal-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+    overflow-y: hidden;
+}
 .modal-content--settings .modal-body { min-width: 0; }
 
