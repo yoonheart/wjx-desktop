@@ -398,7 +398,7 @@
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="勾上：每道矩阵题算一个维度、每道量表题算一个维度（推荐）。不勾：使用下面的手工分维，所有题当成一个维度。"></i>
                 <label class="mono-label" for="goalDims" style="margin:0">手工分维</label>
-                <input id="goalDims" type="text" placeholder="如：1-5;6-10"
+                <input id="goalDims" type="text" placeholder="题号 如：3-7;8,9"
                        style="width:230px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="想把一道矩阵题拆成两个维度时用。竖线分隔维度、逗号分隔项目、可用 a-b 表示范围。留空=自动分维；勾选「自动分维」时本项隐藏。"></i>
@@ -433,28 +433,28 @@
              style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:0 0 8px">
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalCorrelations" style="margin:0">相关</label>
-                <input id="goalCorrelations" type="text" placeholder="如：0-4:+0.45"
+                <input id="goalCorrelations" type="text" placeholder="维度编号 如：0-4:+0.45"
                        style="width:250px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="构念之间的关系，可正可负。格式 编号-编号:数值;… 例如 0-4:+0.45;1-4:-0.45 表示 0 号与 4 号正相关、1 号与 4 号负相关。不写默认 +0.30。这是唯一能表达「负向影响」的地方。"></i>
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalModeration" style="margin:0">调节</label>
-                <input id="goalModeration" type="text" placeholder="如：501*4:0.30"
+                <input id="goalModeration" type="text" placeholder="题号×100+行 如：501*4:0.30"
                        style="width:130px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="调节路径：自变量*调节变量:效应量，多条用 ; 分隔。例如 501*4:0.30;502*4:0.25。调节变量必须是量表题或「有序题」里声明过的单选题。"></i>
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalMediation" style="margin:0">中介</label>
-                <input id="goalMediation" type="text" placeholder="如：501*401"
+                <input id="goalMediation" type="text" placeholder="题号×100+行 如：501*401"
                        style="width:110px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="中介路径：自变量*中介变量，多条用 ; 分隔，如 501*401;502*401。"></i>
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalOrdinal" style="margin:0">有序题</label>
-                <input id="goalOrdinal" type="text" placeholder="如：4,9"
+                <input id="goalOrdinal" type="text" placeholder="题号 如：4,9"
                        style="width:90px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="把普通单选题当成有序测量（如“使用时长 1~4 档”），填题号、逗号分隔。只填单选题——矩阵题、量表题自带行号，填整题号会覆盖它们的数据。"></i>
@@ -462,7 +462,7 @@
             </span>
             <span class="field-inline" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 auto">
                 <label class="mono-label" for="goalReverse" style="margin:0">反向题</label>
-                <input id="goalReverse" type="text" placeholder="如：503"
+                <input id="goalReverse" type="text" placeholder="题号×100+行 如：503"
                        style="width:110px;height:30px;padding:2px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px">
                 <i class="fa fa-question-circle help-icon" aria-hidden="true"
                    data-tip="选项方向与其它题相反的题（别人是“满意→不满意”，它是“不满意→满意”）。填项目编号、逗号分隔。生成时它会反向取分，统计时也按反向计分后的分数算 α/KMO，等价于你在 SPSS 里做 6-x。"></i>

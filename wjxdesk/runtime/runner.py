@@ -160,6 +160,21 @@ class TaskRunner:
         except Exception:
             pass
 
+        # 水位：池内可用份数低于「并发数 × 2」才补货。
+        # 不设水位时，20 多路并发同时缺货会把池子补爆（实测 100 份提了 90 个 IP、剩 70 个作废）。
+        try:
+            target = max(2, int(self.strategy.total))
+            setattr(self.pool, "watermark_units", target)
+            setattr(self.pool, "expected_concurrency", int(self.strategy.concurrency))
+            # 还剩多少份没成功：补货时用它封顶，避免「提了一堆用不完」
+            setattr(
+                self.pool,
+                "units_left_fn",
+                lambda: max(0, target - int(self._counters.confirmed)),
+            )
+        except Exception:
+            pass
+
         # 并发自适应：出口不够时降到池子能支撑的量，而不是干等
         self._emit(TaskState.PREPARING, note="正在获取出口 IP…")
         capacity = self.strategy.concurrency

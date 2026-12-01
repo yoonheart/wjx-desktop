@@ -108,3 +108,34 @@ def test_auth_exit_builds_valid_proxy_url() -> None:
     # 白名单出口（无 @）走同一个键，不会重复建连
     assert transport._client_for("1.2.3.4:8080") is client
     asyncio.run(transport.aclose())
+
+
+def test_refill_stops_at_watermark(monkeypatch) -> None:
+    """补货必须有水位：池内剩余份数够了就不再提取。
+
+    线上事故：100 份任务提取了 90 个 IP，最后剩 70 个没用就过期，
+    原因是 20 多路并发同时缺货，每路都触发一次补货，把池子补爆。
+    """
+    import asyncio
+
+    from wjxdesk.protocol.proxy import Exit, ExitPool
+
+    pool = ExitPool(link="http://example.invalid", per_exit_quota=3, auto_refill=True)
+    pool.watermark_units = 6          # 需要 6 份 → 2 个出口（每出口 3 份）
+    counter = {"n": 0}
+
+    async def fake_refresh(self) -> None:
+        counter["n"] += 1
+        self._exits.append(Exit(host=f"10.0.0.{counter['n']}", port=8000))
+
+    monkeypatch.setattr(ExitPool, "refresh", fake_refresh, raising=True)
+
+    async def run() -> int:
+        for _ in range(10):
+            pool._last_refill_attempt = 0.0   # 绕过最小间隔，模拟高频缺货
+            await pool._maybe_refill()
+        return pool.remaining_units()
+
+    remaining = asyncio.run(run())
+    assert counter["n"] <= 3, f"水位 6 份只需 2 个出口，实际提取了 {counter['n']} 个"
+    assert remaining >= 6

@@ -275,6 +275,14 @@ class ExitPool:
     cooldown_s: float = 600.0
     # 平台限制「同时提取 < 30 个」，这里留足余量
     fetch_concurrency: int = 16
+    # 池内「还能提交多少份」的水位：低于它才补货，高于它一律不补。
+    # 之前不设水位，20 多路并发同时缺货 → 每路都触发补货 → 一次任务白提几十个 IP。
+    watermark_units: int = 0
+    # 任务还剩多少份没提交（由 runner 注入）。补货绝不能超过这个数，
+    # 否则剩下的 IP 全部作废——实测 100 份提了 90 个 IP、剩 70 个没用。
+    units_left_fn: object | None = None
+    # 期望并发：决定「一次补多少」（补够一波就够，不要一次性补满池）
+    expected_concurrency: int = 1
     allow_direct: bool = True
     # 出口用完后是否自动重新调用提取链接补货
     auto_refill: bool = True
@@ -456,11 +464,24 @@ class ExitPool:
                 try:
                     return await self.acquire()
                 except ExitPoolEmpty:
-                    await asyncio.sleep(1.0)
+                    # 补货刚回来就该立刻再试，睡满 1 秒会让每一波之间空出 1 秒
+                    await asyncio.sleep(0.15)
             raise ExitPoolEmpty(
                 f"等待 {max_wait_s:.0f} 秒仍无可用出口（{self.diagnose()}）；"
                 "建议检查代理链接是否还能提取到新 IP"
             ) from exc
+
+    def remaining_units(self) -> int:
+        """池子里现在还能提交多少份（未冷却出口的剩余配额之和）。"""
+        now = time.time()
+        total = 0
+        for exit_node in self._exits:
+            state = self._state.get(exit_node.addr)
+            if state is not None and state.blocked_until > now:
+                continue
+            used = state.used if state is not None else 0
+            total += max(0, self.per_exit_quota - used)
+        return total
 
     def capacity(self) -> int:
         """池子还能支撑多少路并发（直连视为不受限）。"""
@@ -542,7 +563,7 @@ class ExitPool:
         # 坏 IP 立刻淘汰，别占着位置再去排队
         self._drop(exit_addr, reason="failed")
 
-    async def _maybe_refill(self, want: int = 4) -> None:
+    async def _maybe_refill(self, want: int = 0) -> None:
         """按最小间隔重新提取，避免把代理接口打爆。
 
         整段加锁：多个单位同时无出口时，只能有一个真正去提取，
@@ -558,9 +579,26 @@ class ExitPool:
             self._last_refill_attempt = now
 
             before = {e.addr for e in self._exits}
-            # 一次补够几个：缺货时 20 路并发只补 1 个 IP 等于把并发卡死，
-            # 但也不能一把梭——IP 只有 3 分钟寿命，补多了用不完就作废。
-            batch = max(1, min(int(want), self.fetch_concurrency))
+            # 补多少只看「还差几份」，并且不能超过任务剩下的份数：
+            # 多提取的 IP 用不上就是纯浪费（3 分钟就过期）。
+            quota = max(1, int(self.per_exit_quota))
+            target_units = int(self.watermark_units or 0)
+            left_fn = self.units_left_fn
+            if callable(left_fn):
+                try:
+                    left = max(0, int(left_fn()))
+                except Exception:
+                    left = 0
+                if left <= 0:
+                    return           # 任务已经交够了，一个都不再补
+                target_units = min(target_units or left, left)
+            gap_units = (target_units or 0) - self.remaining_units()
+            if target_units and gap_units <= 0:
+                return
+            # 一次最多补「一波并发」所需的出口数，而不是一口气补满池子
+            wave_exits = max(1, -(-max(1, int(self.expected_concurrency)) // quota))
+            need_exits = max(1, -(-max(1, gap_units) // quota)) if target_units else wave_exits
+            batch = max(1, min(need_exits, wave_exits, self.fetch_concurrency))
             try:
                 await asyncio.gather(
                     *(self._safe_refresh() for _ in range(batch)),
