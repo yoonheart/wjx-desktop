@@ -5337,6 +5337,8 @@ function startProgressMonitoring(taskId) {
             renderProgress(data);
             return;
         }
+        // 标题、状态、停止原因等文案仍由 renderProgress 负责（数字由 chase 管）
+        renderProgress(data);
         if (!chaseTimer) {
             chase();
         }

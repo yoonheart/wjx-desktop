@@ -183,10 +183,9 @@ class TaskRunner:
             # 需要的 IP 数 = 本次要提交的份数 / 每 IP 份数（向上取整）。
             # 开「IP 复用」时不该一次抓满并发数，否则每个 IP 还是只用一次。
             ip_quota = max(1, int(self.strategy.pacing.per_exit_quota))
-            # 启动只预取「一波并发」：够开跑就行，剩下的边跑边补。
-            # 之前按两轮并发预取，提取链接一次给一个 IP，用户要盯着准备页等六七秒。
-            units = min(self.strategy.total, self.strategy.concurrency)
-            want = max(1, math.ceil(units / ip_quota))
+            # 启动只要「1 个出口」就开跑：先让第一份动起来，剩下的靠运行中补货。
+            # 提取链接一次给一个 IP，等一整波要好几秒，用户看到的就是"准备页转半天"。
+            want = 1
             try:
                 got = await prefetch(want)
             except Exception:
@@ -194,14 +193,16 @@ class TaskRunner:
             cap_fn = getattr(self.pool, "capacity", None)
             limit = cap_fn() if callable(cap_fn) else got * self.strategy.pacing.per_exit_quota
             if got:
-                capacity = min(self.strategy.concurrency, limit)
-                if capacity < self.strategy.concurrency:
-                    logger.warning(
-                        "出口不足：并发从 %d 降到 %d（池内 %d 个出口 × 每出口 %d 份）",
-                        self.strategy.concurrency,
-                        capacity,
+                # 有出口就按设定并发开跑，不等整池：缺的出口由运行中补货补上，
+                # 否则「25 倍速」会被开局那 1~2 个出口压成 4 路。
+                capacity = self.strategy.concurrency
+                if limit <= 0:
+                    capacity = 1
+                elif got < max(1, -(-capacity // self.strategy.pacing.per_exit_quota)):
+                    logger.info(
+                        "先用 %d 个出口开跑（并发 %d），其余出口运行中补齐",
                         got,
-                        self.strategy.pacing.per_exit_quota,
+                        capacity,
                     )
         self._effective_concurrency = max(1, capacity)
         size_now = getattr(self.pool, "size", 0)
