@@ -152,7 +152,7 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
     @app.get("/api/surveys/parse")
     async def parse(url: str = Query(...)) -> Any:
         try:
-            survey = await ctx.platform.fetch_survey(url)
+            survey = await ctx.survey_for(url, refresh=True, allow_stale=False)
             return ok(_survey_payload(survey))
         except WjxDeskError as exc:
             return JSONResponse(err(str(exc)))
@@ -395,7 +395,7 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
         url: str = Query(...), total: int = 0, concurrency: int = 0
     ) -> Any:
         try:
-            survey = await ctx.platform.fetch_survey(url)
+            survey = await ctx.survey_for(url)
             strategy = replace(
                 ctx.profile,
                 total=total or ctx.profile.total,
@@ -424,7 +424,7 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
     @app.get("/api/analysis")
     async def legacy_analysis(url: str = Query(...)) -> Any:
         try:
-            survey = await ctx.platform.fetch_survey(url)
+            survey = await ctx.survey_for(url)
             return ok(legacy_questions(survey))
         except WjxDeskError as exc:
             return JSONResponse(err(str(exc)))

@@ -6,6 +6,7 @@ web 层只与这个对象交互，不直接碰协议细节。
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -20,6 +21,13 @@ from wjxdesk.protocol.transport import HttpTransport
 from wjxdesk.runtime.pacing import Pacer
 from wjxdesk.runtime.runner import TaskRunner
 from wjxdesk.storage.db import Store
+
+logger = logging.getLogger(__name__)
+
+# 解析结果缓存有效期：一小时内开刷不再重新抓页面。
+# 抓页面是「直连」，网络抖一下就整批起不来；既然解析时已经拿到结构，
+# 就没必要再赌一次。
+SURVEY_CACHE_TTL_S = 3600.0
 
 SaveDialog = Callable[[str, str], Awaitable[str]]
 OpenDialog = Callable[[], Awaitable[str]]
@@ -63,6 +71,9 @@ class AppContext:
     save_dialog: SaveDialog | None = None
     open_dialog: OpenDialog | None = None
     tasks: dict[str, TaskHandle] = field(default_factory=dict)
+    # URL -> (Survey, 抓取时间)；只放内存，重启即失效
+    _surveys: dict[str, tuple[Any, float]] = field(default_factory=dict)
+    _survey_ttl_s: float = SURVEY_CACHE_TTL_S
     _pool: ExitPool | None = None
     _transport: HttpTransport | None = None
 
@@ -94,14 +105,47 @@ class AppContext:
     def platform(self) -> Any:
         return self.bundle()
 
+    # -- 问卷结构缓存 -------------------------------------------------------
+
+    async def survey_for(
+        self, url: str, *, refresh: bool = False, allow_stale: bool = True
+    ) -> Any:
+        """拿到问卷结构：优先复用解析时抓到的结果。
+
+        - 未过期（默认 1 小时）且没要求刷新 → 直接用缓存，不联网；
+        - 过期或要求刷新 → 重新抓；抓失败时若允许降级，退回旧缓存，
+          否则把异常抛给调用方（解析入口需要如实报错）。
+        """
+        now = time.time()
+        cached = self._surveys.get(url)
+        fresh = cached is not None and (now - cached[1]) < self._survey_ttl_s
+        if cached is not None and fresh and not refresh:
+            return cached[0]
+
+        try:
+            survey = await self.platform.fetch_survey(url)
+        except Exception as exc:
+            if cached is not None and allow_stale:
+                age = int(now - cached[1])
+                logger.warning(
+                    "页面重新抓取失败（%s），改用 %d 秒前的解析结果继续：%s",
+                    type(exc).__name__, age, exc,
+                )
+                return cached[0]
+            raise
+
+        self._surveys[url] = (survey, time.time())
+        return survey
+
     # -- 任务 ---------------------------------------------------------------
 
     async def create_task(
         self, url: str, strategy: Strategy, *, dry_run: bool = False
     ) -> str:
         platform = self.platform
-        # 页面直连取：落地页不需要代理，也能在代理失效时先给出「问卷打不开」的明确错误
-        survey = await platform.fetch_survey(url)
+        # 用解析时的缓存：开刷前不再重新抓一次页面，
+        # 网络抖一下也不会让整批起不来；超过有效期才自动重抓。
+        survey = await self.survey_for(url)
         task_id = uuid.uuid4().hex[:12]
 
         # 每个任务独立一个出口池：配额与冷却不跨任务累计，
