@@ -5282,17 +5282,72 @@ function startProgressMonitoring(taskId) {
 
     // 后端发送的是命名事件 "progress"，必须用 addEventListener 接收
     let finalized = false;
+    // 进度显示做成「追赶式」：后端报多少就记多少，显示值以动画追过去。
+    // 目的：跳着涨（4 → 9 → 15），但永远不落后于真实进度，刷完时刚好显示完。
+    let realData = null;
+    let shownCompleted = 0;
+    let shownPercent = 0;
+    let chaseTimer = null;
+
+    function paintNumbers(completed, percent) {
+        const bar = document.getElementById('progressBar');
+        const count = document.getElementById('completedCount');
+        const pct = document.getElementById('percentDisplay');
+        if (bar) bar.style.width = percent + '%';
+        if (count) count.textContent = completed;
+        if (pct) pct.textContent = percent;
+    }
+
+    function chase() {
+        chaseTimer = null;
+        if (!realData) {
+            return;
+        }
+        const targetCompleted = Number(realData.completed) || 0;
+        const targetPercent = Number(realData.percent) || 0;
+        const gap = targetCompleted - shownCompleted;
+        if (gap <= 0) {
+            return;
+        }
+        // 一次最多追 1/3 的差距：差距大就一大步（看起来"跳"），差距小就慢下来
+        const step = Math.max(1, Math.ceil(gap / 3));
+        shownCompleted = Math.min(targetCompleted, shownCompleted + step);
+        shownPercent = targetCompleted > 0
+            ? Math.min(targetPercent, Math.round(shownCompleted / targetCompleted * targetPercent))
+            : targetPercent;
+        paintNumbers(shownCompleted, shownPercent);
+        if (shownCompleted < targetCompleted) {
+            chaseTimer = setTimeout(chase, 80);
+        }
+    }
+
     function applyProgress(data) {
         if (!data || finalized) {
             return;
         }
+        realData = data;
+        const terminal = data.status === 'COMPLETED'
+            || data.status === 'FAILED'
+            || data.status === 'STOPPED';
+        if (terminal) {
+            // 收尾：直接把显示值对齐，不留"还在追"的尾巴
+            shownCompleted = Number(data.completed) || shownCompleted;
+            shownPercent = Number(data.percent) || shownPercent;
+            paintNumbers(shownCompleted, shownPercent);
+            renderProgress(data);
+            return;
+        }
+        if (!chaseTimer) {
+            chase();
+        }
+    }
+
+    function renderProgress(data) {
+        if (!data || finalized) {
+            return;
+        }
         try {
-            // 更新进度条宽度
-            document.getElementById('progressBar').style.width = data.percent + '%';
-            // 更新已完成数量
-            document.getElementById('completedCount').textContent = data.completed;
-            // 更新百分比显示
-            document.getElementById('percentDisplay').textContent = data.percent;
+            // 数字与进度条由 chase() 负责，这里不再直接写，避免"跳回旧值"
             // 更新目标份数（若后端有值则用后端值）
             if (data.total && data.total > 0) {
                 document.getElementById('progressTargetCount').textContent = data.total;

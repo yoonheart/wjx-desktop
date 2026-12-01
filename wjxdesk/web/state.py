@@ -159,7 +159,9 @@ class AppContext:
         platform = self.platform
         # 用解析时的缓存：开刷前不再重新抓一次页面，
         # 网络抖一下也不会让整批起不来；超过有效期才自动重抓。
+        started = time.perf_counter()
         survey = await self.survey_for(url)
+        fetch_ms = (time.perf_counter() - started) * 1000
         gap = resolve_gap(strategy.pacing, survey)
         if abs(gap - float(strategy.pacing.median_gap_s)) > 0.01:
             strategy = replace(
@@ -210,6 +212,12 @@ class AppContext:
                 await transport.aclose()
 
         handle.task = asyncio.create_task(_run())
+        logger.info(
+            "准备耗时 %.0fms（问卷结构 %.0fms，%d 题）",
+            (time.perf_counter() - started) * 1000,
+            fetch_ms,
+            survey.size,
+        )
         return task_id
 
     def stop_task(self, task_id: str) -> bool:
