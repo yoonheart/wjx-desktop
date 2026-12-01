@@ -83,6 +83,9 @@ logs/
 # ---- 本工具会话数据 ----
 .workbuddy/
 
+# ---- 遗留 / 一次性调试脚本（不入库）----
+docs/legacy/
+
 # ---- 系统文件 ----
 .DS_Store
 Thumbs.db
