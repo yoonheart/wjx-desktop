@@ -378,7 +378,7 @@ def strategy_from_legacy(payload: Mapping[str, Any]) -> Strategy:
 
     total = int(payload.get("targetCount") or base.total)
     # 倍速上限 12：太快容易触发风控，前端已限制，这里再兜一层
-    concurrency = max(1, min(20, int(payload.get("speedMultiplier") or 1)))
+    concurrency = max(1, min(25, int(payload.get("speedMultiplier") or 1)))
 
     strategy = Strategy(
         total=max(1, total),

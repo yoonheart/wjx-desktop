@@ -273,10 +273,12 @@ class ExitPool:
     link: str = ""
     per_exit_quota: int = 2
     cooldown_s: float = 600.0
+    # 平台限制「同时提取 < 30 个」，这里留足余量
+    fetch_concurrency: int = 16
     allow_direct: bool = True
     # 出口用完后是否自动重新调用提取链接补货
     auto_refill: bool = True
-    refill_interval_s: float = 3.0
+    refill_interval_s: float = 0.5
     _exits: list[Exit] = field(default_factory=list)
     _state: dict[str, _ExitState] = field(default_factory=dict)
     _cursor: int = 0
@@ -497,7 +499,7 @@ class ExitPool:
             # （例如 51 是每秒 30 次，而最高倍速才 12），串行等待只会拖慢启动。
             # 同时并发数也做了上限，避免一次打出过多请求。
             await asyncio.gather(
-                *(self._safe_refresh() for _ in range(min(missing, 12))),
+                *(self._safe_refresh() for _ in range(min(missing, self.fetch_concurrency))),
                 return_exceptions=True,
             )
 
@@ -540,7 +542,7 @@ class ExitPool:
         # 坏 IP 立刻淘汰，别占着位置再去排队
         self._drop(exit_addr, reason="failed")
 
-    async def _maybe_refill(self) -> None:
+    async def _maybe_refill(self, want: int = 4) -> None:
         """按最小间隔重新提取，避免把代理接口打爆。
 
         整段加锁：多个单位同时无出口时，只能有一个真正去提取，
@@ -556,8 +558,14 @@ class ExitPool:
             self._last_refill_attempt = now
 
             before = {e.addr for e in self._exits}
+            # 一次补够几个：缺货时 20 路并发只补 1 个 IP 等于把并发卡死，
+            # 但也不能一把梭——IP 只有 3 分钟寿命，补多了用不完就作废。
+            batch = max(1, min(int(want), self.fetch_concurrency))
             try:
-                await self.refresh()
+                await asyncio.gather(
+                    *(self._safe_refresh() for _ in range(batch)),
+                    return_exceptions=True,
+                )
             except Exception as exc:  # 提取失败不该中断任务，下一轮再试
                 log.debug("补货失败：%s", exc)
                 return

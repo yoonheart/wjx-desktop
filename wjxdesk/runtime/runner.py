@@ -168,7 +168,9 @@ class TaskRunner:
             # 需要的 IP 数 = 本次要提交的份数 / 每 IP 份数（向上取整）。
             # 开「IP 复用」时不该一次抓满并发数，否则每个 IP 还是只用一次。
             ip_quota = max(1, int(self.strategy.pacing.per_exit_quota))
-            units = min(self.strategy.total, self.strategy.concurrency)
+            # 预取覆盖「两轮并发」：一轮用完就有下一轮接上，
+            # 又不至于囤太多（IP 只有 3 分钟寿命）。
+            units = min(self.strategy.total, self.strategy.concurrency * 2)
             want = max(1, math.ceil(units / ip_quota))
             try:
                 got = await prefetch(want)

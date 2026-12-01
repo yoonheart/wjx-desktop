@@ -166,7 +166,7 @@ function getSpeedMultiplier() {
 }
 
 const SPEED_MIN = 2;
-const SPEED_MAX = 20;
+const SPEED_MAX = 25;
 
 /** 倍速输入框：超出 2~12 就纠正并提示，和时间控制保持一致的交互。 */
 function clampSpeedInput(input) {
@@ -178,7 +178,7 @@ function clampSpeedInput(input) {
         showAlert('倍速最低 ' + SPEED_MIN + '，已自动调整为 ' + SPEED_MIN, 'error');
         value = SPEED_MIN;
     } else if (value > SPEED_MAX) {
-        showAlert('倍速最高 ' + SPEED_MAX + '（避免过快触发风控），已自动调整为 ' + SPEED_MAX, 'error');
+        showAlert('倍速最高 ' + SPEED_MAX + '，已自动调整为 ' + SPEED_MAX, 'error');
         value = SPEED_MAX;
     }
     input.value = value;
