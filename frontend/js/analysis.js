@@ -1513,9 +1513,10 @@ function saveSettings() {
 
                     api.wjx.brushStart(requestData)
                         .then(response => {
-                            hideStartupOverlay();
                             if (response.code === 1) {
-                                // 启动成功，开始监控进度
+                                // 启动成功：继续停留在「正在准备」遮罩上，
+                                // 等第一份真的有结果了再切到进度页——
+                                // 否则用户会盯着一个 0/100 的面板干等十几秒。
                                 startProgressMonitoring(response.data.taskId);
                             } else {
                                 hideStartupOverlay();
@@ -5260,10 +5261,20 @@ function startProgressMonitoring(taskId) {
     const brushBtn = document.getElementById('brushBtn');
     const progressPanel = document.getElementById('progressPanel');
 
-    // 隐藏分析内容和刷问卷按钮，进度面板独占页面（类似之前文字展示的效果）
+    // 隐藏分析内容和刷问卷按钮，但进度面板先不露脸：
+    // 第一份出来之前继续显示「正在准备」遮罩，出来后再整体切过去。
     setVisible(analysisContent, false);
     setVisible(brushBtn, false);
-    setVisible(progressPanel, true);
+    setVisible(progressPanel, false);
+    let panelShown = false;
+    function revealProgressPanel() {
+        if (panelShown) {
+            return;
+        }
+        panelShown = true;
+        hideStartupOverlay();
+        setVisible(progressPanel, true);
+    }
     // 上一轮的「停止原因」和「数据目标体检」都要清掉，否则新任务会挂着旧结果
     ['stopReasonBox', 'goalReportBox'].forEach(function (id) {
         const node = document.getElementById(id);
@@ -5336,6 +5347,17 @@ function startProgressMonitoring(taskId) {
             paintNumbers(shownCompleted, shownPercent);
             renderProgress(data);
             return;
+        }
+        if (!panelShown) {
+            const done = Number(data.completed) || 0;
+            const ended = data.status === 'COMPLETED'
+                || data.status === 'FAILED'
+                || data.status === 'STOPPED';
+            if (done > 0 || ended) {
+                revealProgressPanel();
+            } else {
+                showStartupOverlay('正在准备：' + (data.note || '获取出口 IP…'));
+            }
         }
         // 标题、状态、停止原因等文案仍由 renderProgress 负责（数字由 chase 管）
         renderProgress(data);

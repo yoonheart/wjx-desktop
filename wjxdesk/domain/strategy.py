@@ -181,7 +181,9 @@ class PacingConfig:
     duration_low_s: float = 0.0
     duration_high_s: float = 0.0
     # 错峰启动：第 N 份比第 1 份晚 (N-1) x 这个秒数开始，避免同一毫秒全打出去
-    start_stagger_s: float = 0.2
+    # 启动错峰：每份顺延一点，避免同一毫秒齐发。0.2 秒时第 25 份要等 5 秒才开跑，
+    # 观感上就是"前几份很快、后面才慢慢起来"，压到 0.05 秒足够打散。
+    start_stagger_s: float = 0.05
 
     def validate(self) -> None:
         if self.qps <= 0:
