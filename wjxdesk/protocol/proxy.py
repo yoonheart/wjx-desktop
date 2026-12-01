@@ -473,13 +473,16 @@ class ExitPool:
             total += max(0, self.per_exit_quota - state.used)
         return total
 
-    async def prefetch(self, target: int, *, max_rounds: int = 12) -> int:
+    async def prefetch(self, target: int, *, max_rounds: int = 0) -> int:
         """把池子补到至少 target 个出口。
 
         关键点：提取链接一次只给一个 IP 时，要**并发**多调几次，
         串行调用会让 10 个 IP 花掉十几秒，提交自然就"一个一个来"。
         """
         target = max(1, int(target))
+        # 提取链接一次给一个 IP 时，轮数必须够：高倍速要十几个 IP，
+        # 固定 12 轮会把并发卡在半路。
+        max_rounds = max(12, target * 2, int(max_rounds or 0))
         if not self.link.strip():
             return self.size
 

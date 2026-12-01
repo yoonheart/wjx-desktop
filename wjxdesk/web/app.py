@@ -411,6 +411,12 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
                 total=total or ctx.profile.total,
                 concurrency=concurrency or ctx.profile.concurrency,
             )
+            # 与真正开刷时用同一套节奏解析，否则预估会说「6 份 20 秒」，
+            # 而实际跑起来只要几秒，两边对不上。
+            from wjxdesk.web.state import resolve_gap
+
+            gap = resolve_gap(strategy.pacing, survey)
+            strategy = replace(strategy, pacing=replace(strategy.pacing, median_gap_s=gap))
             return ok(estimate(survey, strategy))
         except Exception as exc:
             return JSONResponse(err(f"预估失败：{exc}"))

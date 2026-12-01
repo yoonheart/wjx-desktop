@@ -162,11 +162,11 @@ function getSpeedMultiplier() {
     if (!sw || !sw.checked) return 1;
     let value = parseInt(input ? input.value : '2', 10);
     if (isNaN(value)) value = 2;
-    return Math.max(2, Math.min(12, value));
+    return Math.max(2, Math.min(SPEED_MAX, value));
 }
 
 const SPEED_MIN = 2;
-const SPEED_MAX = 12;
+const SPEED_MAX = 20;
 
 /** 倍速输入框：超出 2~12 就纠正并提示，和时间控制保持一致的交互。 */
 function clampSpeedInput(input) {
@@ -191,7 +191,7 @@ function setSpeedMultiplier(value) {
     const group = document.getElementById('speedGroup');
     const numeric = parseInt(value, 10) || 1;
     if (sw) sw.checked = numeric > 1;
-    if (input) input.value = numeric > 1 ? Math.max(2, Math.min(12, numeric)) : 2;
+    if (input) input.value = numeric > 1 ? Math.max(2, Math.min(SPEED_MAX, numeric)) : 2;
     if (group) setVisible(group, numeric > 1);
 }
 

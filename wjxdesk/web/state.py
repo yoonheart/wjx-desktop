@@ -31,7 +31,7 @@ SURVEY_CACHE_TTL_S = 3600.0
 
 # 各档位的份间间隔（秒）。auto 时按问卷是否开启智能验证自动选：
 # 没开验证就全速，开了就放慢，避免整批被人机校验打回。
-PACING_GAPS = {"fast": 0.5, "standard": 8.0, "careful": 20.0}
+PACING_GAPS = {"fast": 0.3, "standard": 3.0, "careful": 10.0}
 
 
 def resolve_gap(pacing: Any, survey: Any) -> float:
@@ -39,7 +39,9 @@ def resolve_gap(pacing: Any, survey: Any) -> float:
     if mode in PACING_GAPS:
         return PACING_GAPS[mode]
     captcha = str((getattr(survey, "extra", {}) or {}).get("captcha_type", "0") or "0")
-    return PACING_GAPS["fast"] if captcha in ("0", "") else PACING_GAPS["standard"]
+    # 有验证也只是"稍微慢一点"，不需要几秒级的冷却；
+    # 真正的风险来自同一出口连发太多，那个由每出口配额控制。
+    return PACING_GAPS["fast"] if captcha in ("0", "") else 1.2
 
 SaveDialog = Callable[[str, str], Awaitable[str]]
 OpenDialog = Callable[[], Awaitable[str]]

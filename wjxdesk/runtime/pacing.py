@@ -72,8 +72,12 @@ class Pacer:
     # -- 份间 ---------------------------------------------------------------
 
     def base_gap(self) -> float:
-        """按画像缩放后的中位间隔。"""
-        return max(1.0, self.config.median_gap_s * self._scale)
+        """按画像缩放后的中位间隔。
+
+        下限只留 0.2 秒：以前卡在 1.0 秒，导致「倍速调多高都得等 1 秒」，
+        等于把倍速限制死在 1 秒/份的节奏上。
+        """
+        return max(0.2, self.config.median_gap_s * self._scale)
 
     def hour_factor(self, now: float | None = None) -> float:
         weights = self.config.hour_weights
@@ -88,7 +92,7 @@ class Pacer:
         median = self.base_gap()
         sigma = max(0.05, self.config.jitter_sigma)
         sample = self._rng.lognormvariate(math.log(median), sigma)
-        return min(median * 8.0, max(0.5, sample / self.hour_factor()))
+        return min(median * 8.0, max(0.2, sample / self.hour_factor()))
 
     async def wait_turn(self, concurrency: int = 1) -> None:
         """轮到自己发一份。
