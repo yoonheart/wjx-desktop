@@ -9,7 +9,7 @@ import asyncio
 import logging
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -28,6 +28,18 @@ logger = logging.getLogger(__name__)
 # 抓页面是「直连」，网络抖一下就整批起不来；既然解析时已经拿到结构，
 # 就没必要再赌一次。
 SURVEY_CACHE_TTL_S = 3600.0
+
+# 各档位的份间间隔（秒）。auto 时按问卷是否开启智能验证自动选：
+# 没开验证就全速，开了就放慢，避免整批被人机校验打回。
+PACING_GAPS = {"fast": 0.5, "standard": 8.0, "careful": 20.0}
+
+
+def resolve_gap(pacing: Any, survey: Any) -> float:
+    mode = str(getattr(pacing, "mode", "auto") or "auto").strip().lower()
+    if mode in PACING_GAPS:
+        return PACING_GAPS[mode]
+    captcha = str((getattr(survey, "extra", {}) or {}).get("captcha_type", "0") or "0")
+    return PACING_GAPS["fast"] if captcha in ("0", "") else PACING_GAPS["standard"]
 
 SaveDialog = Callable[[str, str], Awaitable[str]]
 OpenDialog = Callable[[], Awaitable[str]]
@@ -146,6 +158,12 @@ class AppContext:
         # 用解析时的缓存：开刷前不再重新抓一次页面，
         # 网络抖一下也不会让整批起不来；超过有效期才自动重抓。
         survey = await self.survey_for(url)
+        gap = resolve_gap(strategy.pacing, survey)
+        if abs(gap - float(strategy.pacing.median_gap_s)) > 0.01:
+            strategy = replace(
+                strategy, pacing=replace(strategy.pacing, median_gap_s=gap)
+            )
+            logger.info("节奏：%s（份间间隔 %.1fs）", strategy.pacing.mode, gap)
         task_id = uuid.uuid4().hex[:12]
 
         # 每个任务独立一个出口池：配额与冷却不跨任务累计，

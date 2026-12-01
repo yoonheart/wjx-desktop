@@ -42,7 +42,7 @@ class UniquePool:
             if not pool:
                 if group not in self._warned:
                     self._warned.add(group)
-                    log.warning("唯一池已空（%s）：后续答卷会重复取默认值", group)
+                    log.debug("唯一池已空（%s）：后续答卷会重复取默认值", group)
                 return fallback, False
             index = rng.randrange(len(pool))
             value = pool.pop(index)

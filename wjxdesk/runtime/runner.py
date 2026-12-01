@@ -146,9 +146,7 @@ class TaskRunner:
         quota = QuotaBalancer(self.strategy.quota)
         if str(self.survey.extra.get("captcha_required", "")) == "1":
             logger.warning(
-                "该问卷已开启智能验证（captchaType=%s）：服务端会按风险评分随机要求人机校验，"
-                "纯协议通过率通常只有一半左右；想稳定通过请在问卷设置里关闭验证，或改走浏览器通道",
-                self.survey.extra.get("captcha_type", "?"),
+                "该问卷已开启智能验证：部分答卷可能被要求人机校验，建议放慢节奏或关闭验证后再刷",
             )
 
         plan = build_plan(self.survey, self.strategy.validity)

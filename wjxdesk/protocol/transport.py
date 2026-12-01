@@ -19,6 +19,27 @@ from wjxdesk.protocol.proxy import ExitPool
 DEFAULT_TIMEOUT_S = 20.0
 
 
+
+def _decode_text(response: object) -> str:
+    """解码响应正文。
+
+    问卷星个别接口用 GBK 返回却不写对 charset，直接 response.text 会得到
+    「9千31千」这类乱码。这里在出现替换字符时退回 gb18030 再试一次。
+    """
+    text = getattr(response, "text", "") or ""
+    if "\ufffd" not in text:
+        return text
+    content = getattr(response, "content", b"") or b""
+    for encoding in ("gb18030", "utf-8-sig"):
+        try:
+            decoded = content.decode(encoding)
+        except Exception:
+            continue
+        if decoded and "\ufffd" not in decoded:
+            return decoded
+    return text
+
+
 class HttpTransport:
     def __init__(
         self,
@@ -74,7 +95,7 @@ class HttpTransport:
             response = await client.get(url, headers=dict(headers or {}))
             return RawResponse(
                 status_code=response.status_code,
-                text=response.text,
+                text=_decode_text(response),
                 elapsed_ms=int((time.perf_counter() - started) * 1000),
                 exit_addr=exit_addr,
             )
@@ -111,7 +132,7 @@ class HttpTransport:
             )
             return RawResponse(
                 status_code=response.status_code,
-                text=response.text,
+                text=_decode_text(response),
                 elapsed_ms=int((time.perf_counter() - started) * 1000),
                 exit_addr=exit_addr,
             )

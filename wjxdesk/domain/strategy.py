@@ -160,6 +160,9 @@ class PacingConfig:
     """节奏。秒数可以微调，但通常只需要选画像。"""
 
     profile: PacingProfile = PacingProfile.STANDARD
+    # 节奏档位：auto 按问卷是否开启智能验证自动决定，其余为固定档
+    #   fast=0.5s  standard=8s  careful=20s
+    mode: str = "auto"
     qps: float = 0.2
     median_gap_s: float = 20.0
     jitter_sigma: float = 0.6

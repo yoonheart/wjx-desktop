@@ -6,9 +6,14 @@
 
 from __future__ import annotations
 
+import logging
+import re
+
 from wjxdesk.domain.enums import FailureKind, Verdict
 from wjxdesk.protocol.contracts import RawResponse, SubmissionOutcome
 from wjxdesk.protocol.manifest import Manifest
+
+logger = logging.getLogger(__name__)
 
 
 class WjxClassifier:
@@ -47,10 +52,16 @@ class WjxClassifier:
         # 「答案不符合要求」= 本地编码/配置与问卷结构对不上，重试再多次也不会好。
         # 归为 FORMAT，让上层像 407 那样立即停批，避免整批无效提交。
         if self._hit(text, self._spec.invalid_answer):
+            # 服务端原文可能带题号（有时编码不对，会变成「9千31千」这种），
+            # 原文完整写进日志，界面只给提炼后的一句。
+            logger.warning("服务端提示原文：%s", text[:300])
+            numbers = _question_numbers(text)
+            where = f"第 {'、'.join(numbers)} 题" if numbers else ""
+            detail = f"{where}的答案不合格" if where else "提交的答案不符合要求"
             return SubmissionOutcome(
                 Verdict.FORMAT,
                 FailureKind.FORMAT,
-                "提交的答案不符合要求：检查题型编码与必答配置，" + _snippet(text),
+                f"{detail}（题型编码或必答配置与问卷对不上）",
             )
         if code in self.CODE_NEED_VERIFY or self._hit(text, self._spec.need_verify):
             return SubmissionOutcome(Verdict.NEED_VERIFY, FailureKind.NEED_VERIFY, _snippet(text))
@@ -80,6 +91,21 @@ def _leading_code(text: str) -> str:
         else:
             break
     return digits
+
+
+def _question_numbers(text: str, limit: int = 6) -> list[str]:
+    """从服务端提示里抠出题号。
+
+    正常是「第9题、第31题」，编码错位时可能是「9千31千」，两种都认。
+    """
+    found = re.findall(r"(?:第\s*)?(\d{1,3})\s*[题千]", text or "")
+    out: list[str] = []
+    for value in found:
+        if value not in out:
+            out.append(value)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _snippet(text: str, limit: int = 120) -> str:
