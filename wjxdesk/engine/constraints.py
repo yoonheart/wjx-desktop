@@ -50,7 +50,7 @@ def check_gate(survey: Survey, sheet: AnswerSheet) -> list[Violation]:
     """逻辑题：不可见的题必须留空，可见的题必须有答案。"""
     out: list[Violation] = []
     for item in survey.items:
-        if item.gate is None and not item.extra_gates:
+        if item.gate is None and not item.extra_gates and not item.display_gates:
             continue
         answer = sheet.get(item.number)
         visible = item.is_visible(sheet.answers)

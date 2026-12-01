@@ -41,7 +41,9 @@ def examine(html: str, manifest: Manifest, url: str = "") -> PreflightReport:
             notes=notes,
         )
 
-    gate_items = tuple(it.number for it in survey.items if it.gate is not None)
+    gate_items = tuple(
+        it.number for it in survey.items if it.gate is not None or it.extra_gates or it.display_gates
+    )
     matrix_items = tuple(it.number for it in survey.items if it.kind.value == "matrix")
     blank_items = tuple(it.number for it in survey.items if it.kind.value == "blank")
 

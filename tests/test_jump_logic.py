@@ -14,6 +14,7 @@ import pytest
 from wjxdesk.domain.answer import ItemAnswer
 from wjxdesk.domain.errors import ParseError
 from wjxdesk.domain.strategy import ItemRule, Strategy
+from wjxdesk.domain.survey import Gate
 from wjxdesk.engine.sampling import generate_sheet
 from wjxdesk.protocol.manifest import Manifest
 from wjxdesk.protocol.wjx.parse import parse_survey
@@ -152,3 +153,38 @@ def test_jumped_required_blank_is_not_a_violation() -> None:
 
     assert sorted(sheet.answers) == [1], "只有第 1 题该有答案"
     assert check(survey, sheet) == [], "被跳过的必答填空题不该算违规"
+
+
+def test_display_logic_relation_shows_only_when_condition_met() -> None:
+    """显示逻辑（relation 属性）：条件不满足的题真人看不到，也不该有答案。
+
+    线上样本：https://v.wjx.cn/vm/esYPZA1.aspx
+      Q8  relation='2,1;3'     → 第 2 题选 1 或 3 才显示
+      Q9  relation='2,1;3|8,2;3' → 两条命中任意一条就显示（竖线是「或」）
+    """
+    html = """
+    <div class="field ui-field-contain" id="div1" type="3" qid="2" req="1">
+      <div class="topicnumber">1.</div><div class="topichtml">买过吗</div>
+      <div class="ui-radio"><input type="radio" value="1" id="q1_1"><div class="label">买过</div></div>
+      <div class="ui-radio"><input type="radio" value="2" id="q1_2"><div class="label">没买过</div></div>
+    </div>
+    <div class="field ui-field-contain" id="div2" type="3" qid="3" req="1"
+         style="display:none;" relation="1,1">
+      <div class="topicnumber">2.</div><div class="topichtml">买了哪件</div>
+      <div class="ui-radio"><input type="radio" value="1" id="q2_1"><div class="label">A</div></div>
+    </div>
+    <div class="field ui-field-contain" id="div3" type="3" qid="4" req="1"
+         style="display:none;" relation="1,1|2,1">
+      <div class="topicnumber">3.</div><div class="topichtml">为什么退</div>
+      <div class="ui-radio"><input type="radio" value="1" id="q3_1"><div class="label">不合适</div></div>
+    </div>
+    """
+    survey = parse_survey(html, Manifest.load(MANIFEST))
+    assert survey.item(2).display_gates == (Gate(item_number=1, any_of=(1,)),)
+    assert len(survey.item(3).display_gates) == 2, "竖线表示「或」，应解析出两条条件"
+
+    assert survey.item(2).is_visible({1: ItemAnswer(number=1, picks=(1,), scale=1.0)})
+    assert not survey.item(2).is_visible({1: ItemAnswer(number=1, picks=(2,), scale=2.0)})
+    # 第 3 题第二条走不通时，只要第一条满足也该显示
+    assert survey.item(3).is_visible({1: ItemAnswer(number=1, picks=(1,), scale=1.0)})
+    assert not survey.item(3).is_visible({1: ItemAnswer(number=1, picks=(2,), scale=2.0)})

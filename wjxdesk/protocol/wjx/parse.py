@@ -178,6 +178,30 @@ def _containers(soup: BeautifulSoup, manifest: Manifest) -> list[Tag]:
 
 
 
+
+def _relation_gates(container: Tag, number: int) -> tuple[Gate, ...]:
+    """显示逻辑：问卷星把「满足条件才显示本题」写在容器的 relation 属性上。
+
+    形如 relation='2,1;3'  → 第 2 题选中 1 或 3 时才显示本题；
+    relation='2,1;3|8,2;3' → 第 2 题选 1/3，**或** 第 8 题选 2/3，满足任一即可（竖线是「或」）。
+    这类题在页面上默认带 style='display:none;'，条件不满足时真人根本看不到。
+    """
+    raw = str(container.get("relation") or "").strip()
+    if not raw:
+        return ()
+    gates: list[Gate] = []
+    for group in raw.split("|"):
+        head, _, tail = group.partition(",")
+        head = head.strip()
+        if not head.isdigit():
+            continue
+        source = int(head)
+        picks = tuple(int(x) for x in re.split(r"[;，,]", tail) if x.strip().isdigit())
+        if picks and source != number:
+            gates.append(Gate(item_number=source, any_of=picks))
+    return tuple(gates)
+
+
 def _jump_map(container: Tag) -> dict[int, int]:
     """读出「选了某个选项就跳走」的映射：{选项序号: 目标题号}。
 
@@ -289,6 +313,7 @@ def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str 
         mapping = _jump_map(container)
         if mapping:
             jumps[number] = mapping
+        relation = _relation_gates(container, number)
         items.append(
             Item(
                 number=number,
@@ -301,6 +326,7 @@ def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str 
                 low=low,
                 high=high,
                 gate=_infer_gate(number, container),
+                display_gates=relation,
                 raw_type=raw_type,
             )
         )

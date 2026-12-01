@@ -53,7 +53,7 @@ def inspect_batch(survey: Survey, sheets: list[AnswerSheet], strategy: Strategy)
     """整批体检：单份合格不代表整批合理。"""
     matrix_items = sum(1 for it in survey.items if it.kind is ItemKind.MATRIX)
     blank_items = sum(1 for it in survey.items if it.kind is ItemKind.BLANK)
-    gate_items = sum(1 for it in survey.items if it.gate is not None)
+    gate_items = sum(1 for it in survey.items if it.gate is not None or it.extra_gates or it.display_gates)
 
     straight = 0
     fingerprints: set[tuple] = set()
@@ -114,7 +114,9 @@ def estimate(survey: Survey, strategy: Strategy) -> dict[str, Any]:
             "scale_items": sum(1 for it in survey.items if it.kind is ItemKind.SCALE),
             "matrix_items": sum(1 for it in survey.items if it.kind is ItemKind.MATRIX),
             "blank_items": sum(1 for it in survey.items if it.kind is ItemKind.BLANK),
-            "gate_items": sum(1 for it in survey.items if it.gate is not None),
+            "gate_items": sum(
+                1 for it in survey.items if it.gate is not None or it.extra_gates or it.display_gates
+            ),
         }
     )
     return plan

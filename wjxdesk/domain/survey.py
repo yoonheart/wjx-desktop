@@ -63,6 +63,8 @@ class Item:
     gate: Gate | None = None
     # 跳转逻辑产生的额外条件（可能来自多道前置题，需全部满足才显示）
     extra_gates: tuple[Gate, ...] = ()
+    # 显示逻辑（问卷星 relation 属性）：满足其中任意一条就显示
+    display_gates: tuple[Gate, ...] = ()
     raw_type: str = ""
 
     @property
@@ -92,16 +94,26 @@ class Item:
         未挂载条件的题一律可见；挂载条件但前置题缺席时按「不可见」处理，
         避免生成无法自洽的答案。
         """
-        checks = ([self.gate] if self.gate is not None else []) + list(self.extra_gates)
-        if not checks:
-            return True
-        for gate in checks:
+        def picked_of(gate: Gate) -> tuple[int, ...] | None:
             prev = answers.get(gate.item_number)
             if prev is None:
+                return None
+            return tuple(getattr(prev, "picks", ()) or ())
+
+        # AND 组：显示逻辑之外的硬条件，缺一不可
+        for gate in ([self.gate] if self.gate is not None else []) + list(self.extra_gates):
+            picks = picked_of(gate)
+            if picks is None or not gate.satisfied_by(picks):
                 return False
-            picks = tuple(getattr(prev, "picks", ()) or ())
-            if not gate.satisfied_by(picks):
-                return False
+
+        # OR 组：显示逻辑，满足其中一条即可；全都不满足才隐藏
+        if self.display_gates:
+            for gate in self.display_gates:
+                picks = picked_of(gate)
+                if picks is not None and gate.satisfied_by(picks):
+                    return True
+            return False
+
         return True
 
 

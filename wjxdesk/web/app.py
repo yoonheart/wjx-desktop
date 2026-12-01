@@ -67,6 +67,16 @@ def _survey_payload(survey: Any) -> dict[str, Any]:
                 "rows": [{"index": r.index, "label": r.label} for r in item.rows],
                 "blanks": item.effective_blanks,
                 "gate": item.gate.item_number if item.gate else None,
+                # 跳转逻辑也会让本题变成条件题；前端据此提示"该题可能被跳过"
+                "conditional": bool(item.gate or item.extra_gates or item.display_gates),
+                "hidden_by": sorted({
+                    gate.item_number
+                    for gate in (
+                        ([item.gate] if item.gate else [])
+                        + list(item.extra_gates)
+                        + list(item.display_gates)
+                    )
+                }),
             }
             for item in survey.items
         ],
