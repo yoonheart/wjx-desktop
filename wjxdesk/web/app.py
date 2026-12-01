@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from wjxdesk.domain.enums import ItemKind
 from wjxdesk.domain.errors import WjxDeskError
 from wjxdesk.domain.strategy import Strategy, default_strategy
+from wjxdesk.protocol.netenv import system_proxy as netenv_system_proxy
 from wjxdesk.protocol.proxy_probe import check as probe_proxy
 from wjxdesk.runtime.gate import estimate
 from wjxdesk.storage.settings import data_dir, export_dir
@@ -708,35 +709,8 @@ def create_app(ctx: AppContext, frontend_dir: Path, *, dev_reload: bool = False)
 
 
 def _system_proxy() -> str | None:
-    """读 Windows 系统代理（Clash / v2rayN 的「系统代理」模式）。
-
-    httpx 只看 HTTP_PROXY/HTTPS_PROXY 环境变量，双击启动的程序里通常没有，
-    于是「开了梯子、浏览器能下、程序却卡死」。这里把注册表里的系统代理读出来，
-    有就用它，没有就直连。
-    """
-    if sys.platform != "win32":
-        return os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY") or None
-    try:
-        import winreg
-
-        path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-            enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
-            if not int(enabled or 0):
-                return None
-            server, _ = winreg.QueryValueEx(key, "ProxyServer")
-        text = str(server or "").strip()
-        if not text:
-            return None
-        # "host:port" 或 "http=host:port;https=host:port"
-        if "=" in text:
-            parts = dict(item.split("=", 1) for item in text.split(";") if "=" in item)
-            text = parts.get("https") or parts.get("http") or ""
-        if not text:
-            return None
-        return text if "://" in text else "http://" + text
-    except Exception:
-        return None
+    """系统代理（Clash / v2rayN 的「系统代理」模式）。实现在 protocol/netenv.py。"""
+    return netenv_system_proxy()
 
 
 def _update_ssl_context() -> "ssl.SSLContext":

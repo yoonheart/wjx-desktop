@@ -243,6 +243,13 @@ def generate_batch(
                 if construct.reverse or ref in model.reverse_items:
                     z = -z
                 level = _level(z, cuts_by_ref[ref], counts_by_ref[ref])
+                # 被跳转逻辑跳过的题不能有答案，否则提交时会被判「答案不符合要求」
+                question, _row = split_ref(ref)
+                try:
+                    if not survey.item(question).is_visible(answers):
+                        continue
+                except KeyError:
+                    pass
                 _write(answers, ref, level)
 
         sheet = AnswerSheet(seed=seed, unit=unit, answers=answers)

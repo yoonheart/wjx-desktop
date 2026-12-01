@@ -11,6 +11,8 @@ from typing import Mapping
 
 import httpx
 
+from wjxdesk.protocol.netenv import system_proxy
+
 from wjxdesk.protocol.contracts import RawResponse, WireRequest
 from wjxdesk.protocol.proxy import ExitPool
 
@@ -37,7 +39,11 @@ class HttpTransport:
         if client is not None:
             return client
         proxy = None
-        if exit_addr and exit_addr != "direct":
+        if not exit_addr or exit_addr == "direct":
+            # 直连也走系统代理：否则用户开着 Clash 的「系统代理」时，
+            # 浏览器能打开问卷、程序却报 All connection attempts failed。
+            proxy = system_proxy()
+        else:
             auth = ""
             if "@" in exit_addr:
                 # 形如 "user:pass@host:port"：@ 前面是账密、后面是地址。

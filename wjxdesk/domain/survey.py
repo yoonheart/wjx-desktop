@@ -24,15 +24,26 @@ class Option:
 
 @dataclass(frozen=True, slots=True)
 class Gate:
-    """逻辑显示条件：只有前置题选中了指定选项时，本题才展示。"""
+    """一道题的显示条件。
+
+    any_of：前置题选中其中之一才显示（问卷星的「显示逻辑」）
+    none_of：前置题选中其中之一就隐藏（问卷星的「跳转逻辑」——
+             选了该选项会跳过本题，等价于「本题只在没选它时出现」）
+    """
 
     item_number: int
     any_of: tuple[int, ...] = ()
+    none_of: tuple[int, ...] = ()
 
     def satisfied_by(self, picked: tuple[int, ...]) -> bool:
-        if not self.any_of:
+        chosen = set(picked)
+        if self.any_of and not (set(self.any_of) & chosen):
+            return False
+        if self.none_of and (set(self.none_of) & chosen):
+            return False
+        if not self.any_of and not self.none_of:
             return bool(picked)
-        return bool(set(self.any_of) & set(picked))
+        return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +61,8 @@ class Item:
     high: float | None = None
     page: int = 0
     gate: Gate | None = None
+    # 跳转逻辑产生的额外条件（可能来自多道前置题，需全部满足才显示）
+    extra_gates: tuple[Gate, ...] = ()
     raw_type: str = ""
 
     @property
@@ -79,13 +92,17 @@ class Item:
         未挂载条件的题一律可见；挂载条件但前置题缺席时按「不可见」处理，
         避免生成无法自洽的答案。
         """
-        if self.gate is None:
+        checks = ([self.gate] if self.gate is not None else []) + list(self.extra_gates)
+        if not checks:
             return True
-        prev = answers.get(self.gate.item_number)
-        if prev is None:
-            return False
-        picks = tuple(getattr(prev, "picks", ()) or ())
-        return self.gate.satisfied_by(picks)
+        for gate in checks:
+            prev = answers.get(gate.item_number)
+            if prev is None:
+                return False
+            picks = tuple(getattr(prev, "picks", ()) or ())
+            if not gate.satisfied_by(picks):
+                return False
+        return True
 
 
 @dataclass(frozen=True, slots=True)

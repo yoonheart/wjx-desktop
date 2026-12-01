@@ -14,6 +14,7 @@ from wjxdesk.domain.errors import ProtocolError
 from wjxdesk.domain.survey import Survey
 from wjxdesk.protocol.contracts import PreflightReport, RawResponse, WireRequest
 from wjxdesk.protocol.manifest import Manifest
+from wjxdesk.protocol.netenv import friendly_network_error
 from wjxdesk.protocol.transport import HttpTransport
 from wjxdesk.protocol.wjx.classify import WjxClassifier
 from wjxdesk.protocol.wjx.encode import WjxEncoder
@@ -39,7 +40,8 @@ class WjxBundle:
             url, exit_addr=exit_addr, headers={"User-Agent": self.transport.ua_for("pc")}
         )
         if not response.ok:
-            raise ProtocolError(f"页面获取失败：{response.error or response.status_code}")
+            detail = response.error or str(response.status_code)
+            raise ProtocolError(f"页面获取失败：{friendly_network_error(detail)}")
         parsed = urlparse(url)
         origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else ""
         return parse_survey(response.text, self.manifest, origin=origin, token=_token_from_url(url))

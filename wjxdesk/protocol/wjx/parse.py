@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+from dataclasses import replace
+
 from bs4 import BeautifulSoup, Tag
 
 from wjxdesk.domain.enums import ItemKind
@@ -175,6 +177,57 @@ def _containers(soup: BeautifulSoup, manifest: Manifest) -> list[Tag]:
     return [node for node in soup.select("div[id^=div]") if node.get("type")]
 
 
+
+def _jump_map(container: Tag) -> dict[int, int]:
+    """读出「选了某个选项就跳走」的映射：{选项序号: 目标题号}。
+
+    问卷星把跳转写在选项的 input 上：
+    - 题目容器 hasjump='1' 表示本题带跳转；
+    - 选项 input 的 jumpto='N' 表示选它跳到第 N 题。
+
+    jumpto 为 1（或小于等于本题题号）时，实际效果是「直接结束」——
+    实测：第 1 题选「未满18岁」（jumpto=1）点下一页后直接出现提交按钮。
+    """
+    flag = str(container.get("hasjump") or "").strip()
+    if flag in {"", "0"}:
+        return {}
+    mapping: dict[int, int] = {}
+    for node in container.select("input[jumpto]"):
+        value = str(node.get("value") or "").strip()
+        target = str(node.get("jumpto") or "").strip()
+        if value.isdigit() and target.isdigit():
+            mapping[int(value)] = int(target)
+    return mapping
+
+
+def _apply_jump_gates(items: list["Item"], jumps: dict[int, dict[int, int]]) -> None:
+    """把跳转翻译成「被跳过那道题不显示」的隐藏条件。
+
+    选 A 会跳过第 m..n 题，等价于：第 m..n 题只在「第 k 题没选 A」时出现。
+    这样采样、编码、体检三处已有的 is_visible 判断会自动生效，
+    不需要再引入一套「路径」概念。
+    """
+    if not jumps:
+        return
+    order = [it.number for it in items]
+    extras: dict[int, list[Gate]] = {n: [] for n in order}
+    for source, mapping in jumps.items():
+        if source not in order:
+            continue
+        start = order.index(source)
+        later = order[start + 1:]
+        for option, target in mapping.items():
+            if option <= 0:
+                continue
+            # target 为 1 或往回跳 → 直接结束，后面全部不答
+            skipped = later if (target <= 1 or target <= source) else [n for n in later if n < target]
+            for number in skipped:
+                extras[number].append(Gate(item_number=source, none_of=(option,)))
+    for index, item in enumerate(items):
+        if extras[item.number]:
+            items[index] = replace(item, extra_gates=tuple(extras[item.number]))
+
+
 def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str = "") -> Survey:
     soup = BeautifulSoup(html, "html.parser")
     containers = _containers(soup, manifest)
@@ -182,11 +235,19 @@ def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str 
         raise ParseError("页面中没有识别到题目容器，可能是空壳页或结构已变化")
 
     items: list[Item] = []
+    jumps: dict[int, dict[int, int]] = {}
     for fallback, container in enumerate(containers, start=1):
         raw_type = str(container.get(manifest.parse.type_attr) or "").strip()
+        if not raw_type:
+            # 没有 type 的块是说明/分割之类，不是题目
+            continue
         kind = _kind(raw_type, manifest)
         if kind is ItemKind.UNKNOWN:
-            continue
+            number = _extract_number(container, manifest, fallback)
+            raise ParseError(
+                f"第 {number} 题（type={raw_type}）暂不支持，已停止解析。"
+                f"请把问卷发给作者补充该题型后再用"
+            )
 
         number = _extract_number(container, manifest, fallback)
         title = _extract_title(container, manifest)
@@ -217,10 +278,17 @@ def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str 
             low, high = _slider_bounds(container)
 
         if kind in {ItemKind.SINGLE, ItemKind.MULTI, ItemKind.SCALE, ItemKind.MATRIX} and not options:
-            continue
+            raise ParseError(
+                f"第 {number} 题（type={raw_type}）没有解析到选项，可能是新题型，已停止解析"
+            )
         if kind is ItemKind.MATRIX_RATING and not rows:
-            continue
+            raise ParseError(
+                f"第 {number} 题（type={raw_type}）没有解析到评分行，已停止解析"
+            )
 
+        mapping = _jump_map(container)
+        if mapping:
+            jumps[number] = mapping
         items.append(
             Item(
                 number=number,
@@ -241,6 +309,26 @@ def parse_survey(html: str, manifest: Manifest, *, origin: str = "", token: str 
         raise ParseError("识别到题目容器但没有可用题目")
 
     items.sort(key=lambda it: it.number)
+
+    # 题号必须严格递增：重复说明解析把同一题读了两遍
+    numbers = [it.number for it in items]
+    if len(set(numbers)) != len(numbers):
+        raise ParseError("题号出现重复，解析结果不可信，已停止")
+
+    # 页面上的题目容器数必须等于解析出的题数，否则就是「悄悄少了一题」
+    expected = sum(1 for c in containers if str(c.get(manifest.parse.type_attr) or "").strip())
+    if len(items) != expected:
+        parsed = set(numbers)
+        gap = next((n for n in range(1, expected + 1) if n not in parsed), None)
+        where = f"，第 {gap} 题没有解析出来" if gap else ""
+        raise ParseError(
+            f"页面识别到 {expected} 道题，实际只解析出 {len(items)} 道{where}；"
+            f"已停止，避免提交残缺答卷"
+        )
+
+    # 跳转逻辑：把「选了某选项跳过哪些题」翻译成这些题的隐藏条件
+    _apply_jump_gates(items, jumps)
+
     title = _text(soup.select_one("div.survey-title, h1, title"))
     token = token or _extract_token(html)
     extra: dict[str, str] = {}
