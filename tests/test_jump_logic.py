@@ -122,3 +122,33 @@ def test_question_without_options_stops_parsing() -> None:
     with pytest.raises(ParseError) as err:
         parse_survey(html, Manifest.load(MANIFEST))
     assert "没有解析到选项" in str(err.value)
+
+
+def test_jumped_required_blank_is_not_a_violation() -> None:
+    """回归：第 1 题选「未满18岁」后，后面必答填空题被跳过，不该报「必答填空为空」。
+
+    线上事故：强制第 1 题选「未满18岁」后，5 份全部失败，
+    原因是 check_blank 没看可见性，把被跳过的 Q11 当成漏填。
+    """
+    from wjxdesk.engine.constraints import check
+
+    html = """
+    <div class="field ui-field-contain" id="div1" type="3" qid="2" req="1" hasjump="1">
+      <div class="topicnumber">1.</div><div class="topichtml">年龄</div>
+      <div class="ui-radio"><input type="radio" value="1" id="q1_1" jumpto="1"><div class="label">未满18岁</div></div>
+      <div class="ui-radio"><input type="radio" value="2" id="q1_2"><div class="label">18岁以上</div></div>
+    </div>
+    <div class="field ui-field-contain" id="div2" type="3" qid="3" req="1">
+      <div class="topicnumber">2.</div><div class="topichtml">买过吗</div>
+      <div class="ui-radio"><input type="radio" value="1" id="q2_1"><div class="label">买过</div></div>
+    </div>
+    <div class="field ui-field-contain" id="div3" type="1" qid="4" req="1">
+      <div class="topicnumber">3.</div><div class="topichtml">想到哪些品牌</div>
+    </div>
+    """
+    survey = parse_survey(html, Manifest.load(MANIFEST))
+    strategy = Strategy(total=1, concurrency=1, items={1: ItemRule(weights=(100.0, 0.0))})
+    sheet = generate_sheet(survey, strategy, seed=11, unit=1)
+
+    assert sorted(sheet.answers) == [1], "只有第 1 题该有答案"
+    assert check(survey, sheet) == [], "被跳过的必答填空题不该算违规"

@@ -110,7 +110,7 @@ _ADVICE: dict[FailureKind, str] = {
     FailureKind.NEED_VERIFY: "需要人工验证，任务已暂停",
     FailureKind.CLOSED: "问卷已关闭或尚未开放",
     FailureKind.LIMIT: "已达到份数或次数上限",
-    FailureKind.FORMAT: "问卷结构变化，解析失败，请更新协议清单",
+    FailureKind.FORMAT: "提交内容与问卷对不上（题型/必答/跳题），请重新解析后再试",
     FailureKind.UNKNOWN: "结果无法确认，已转入复核队列",
 }
 

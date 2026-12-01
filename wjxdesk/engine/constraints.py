@@ -50,7 +50,7 @@ def check_gate(survey: Survey, sheet: AnswerSheet) -> list[Violation]:
     """逻辑题：不可见的题必须留空，可见的题必须有答案。"""
     out: list[Violation] = []
     for item in survey.items:
-        if item.gate is None:
+        if item.gate is None and not item.extra_gates:
             continue
         answer = sheet.get(item.number)
         visible = item.is_visible(sheet.answers)
@@ -117,6 +117,9 @@ def check_blank(survey: Survey, sheet: AnswerSheet) -> list[Violation]:
     out: list[Violation] = []
     for item in survey.items:
         if item.kind is not ItemKind.BLANK or not item.required:
+            continue
+        # 被跳转逻辑跳过的填空题本来就没有答案，不能算违规
+        if not item.is_visible(sheet.answers):
             continue
         answer = sheet.get(item.number)
         if answer is None or not any(t.strip() for t in answer.texts):

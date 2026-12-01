@@ -393,7 +393,9 @@ class TaskRunner:
             )
         sheet, violations = repair(self.survey, sheet)
         if violations:
-            self._mark(unit, seed, UnitState.FATAL, FailureKind.FORMAT, str(violations[0]))
+            self._mark(
+                unit, seed, UnitState.FATAL, FailureKind.FORMAT, f"自检未通过：{violations[0]}"
+            )
             return
         sheet = quota.correct(self.survey, sheet)
         self._all_sheets.append(sheet)
